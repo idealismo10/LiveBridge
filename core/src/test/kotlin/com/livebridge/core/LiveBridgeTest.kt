@@ -1,0 +1,329 @@
+package com.livebridge.core
+
+import java.io.File
+import javax.imageio.ImageIO
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/**
+ * 用真机样本（core/src/test/resources/samples/，清单见 MANIFEST.json）验证整条链。
+ * 不依赖 /sdcard，CI 也能跑。
+ */
+class LiveBridgeTest {
+
+    private fun samples(): File {
+        val url = javaClass.classLoader.getResource("samples") ?: error("samples dir missing")
+        return File(url.toURI())
+    }
+
+    private fun sample(name: String): File = File(samples(), name).also { assertTrue(it.exists(), "missing $name") }
+
+    private val manifest: List<Map<String, String>> by lazy {
+        JsonLiteArray.parse(File(samples(), "MANIFEST.json").readText())
+    }
+
+    private fun entry(tag: String): Map<String, String> =
+        manifest.first { it["tag"]?.trim('"') == tag }
+
+    private fun num(e: Map<String, String>, k: String): Long =
+        e[k]?.trim('"')?.toLongOrNull() ?: error("manifest missing $k")
+
+    // ---------- 识别 ----------
+
+    @Test
+    fun probeVivoLiveMask() {
+        val e = entry("vivo_live_mask")
+        val r = LiveBridge.probe(sample("vivo_live_mask.jpg"), sample("vivo_live_mask.mp4"))
+        assertEquals(Flavor.VIVO_LIVE_HDR, r.flavor)
+        assertEquals(num(e, "width").toInt(), r.image.width)
+        assertEquals(num(e, "height").toInt(), r.image.height)
+        assertEquals(e["livephoto_id"]?.trim('"'), r.vivo?.livePhotoId)
+        assertEquals(e["maxGain"]?.trim('"')?.toFloat(), r.vivo?.maxGain)
+        assertEquals(num(e, "mask_bytes"), r.vivo?.maskBytes)
+        assertEquals(num(e, "primary_end"), r.primaryEnd)
+        assertNull(r.skip, "should be convertible: ${r.warnings}")
+    }
+
+    @Test
+    fun probeVivoLiveMinimalTail() {
+        val r = LiveBridge.probe(sample("vivo_live_nomask.jpg"), sample("vivo_live_nomask.mp4"))
+        assertEquals(Flavor.VIVO_LIVE, r.flavor)
+        assertNotNull(r.vivo?.livePhotoId)
+        assertNull(r.vivo?.maskBytes)
+        assertNull(r.skip)
+    }
+
+    @Test
+    fun probeVivoHdrNonLive() {
+        val r = LiveBridge.probe(sample("vivo_hdr_strong.jpg"))
+        assertEquals(Flavor.VIVO_HDR, r.flavor)
+        assertEquals(4.5f, r.vivo?.maxGain)
+        assertNotNull(r.vivo?.maskBytes)
+        assertNull(r.skip)
+    }
+
+    @Test
+    fun probeEditCopyIsSkipped() {
+        val r = LiveBridge.probe(sample("vivo_edit_copy.jpg"))
+        assertEquals(SkipReason.EDIT_COPY, r.skip)
+    }
+
+    @Test
+    fun probeStandardUltraHdrMotion() {
+        val e = entry("std_hdr_motion")
+        val r = LiveBridge.probe(sample("std_hdr_motion.jpg"))
+        assertEquals(Flavor.ULTRA_HDR_MOTION, r.flavor)
+        assertEquals(SkipReason.ALREADY_STANDARD, r.skip)
+        assertEquals(num(e, "primary_end"), r.primaryEnd)
+        val container = r.xmp?.container?.associate { it.semantic to it.length } ?: error("no container")
+        assertEquals(num(e, "c_gain"), container["GainMap"])
+        assertEquals(num(e, "c_motion"), container["MotionPhoto"])
+        // 长度链闭合
+        assertEquals(r.fileSize, r.primaryEnd + (container["GainMap"] ?: 0) + (container["MotionPhoto"] ?: 0))
+        // MPF 偏移与 Container 一致
+        assertEquals(2, r.mpf.size)
+        assertEquals(r.primaryEnd, r.mpf[0].size)
+    }
+
+    @Test
+    fun probeStandardSmallAndHdrOnly() {
+        assertEquals(Flavor.ULTRA_HDR_MOTION, LiveBridge.probe(sample("std_hdr_motion_small.jpg")).flavor)
+        assertEquals(Flavor.ULTRA_HDR, LiveBridge.probe(sample("std_hdr_only.jpg")).flavor)
+    }
+
+    @Test
+    fun probePlain() {
+        val r = LiveBridge.probe(sample("plain.jpg"))
+        assertEquals(Flavor.PLAIN, r.flavor)
+        assertNull(r.vivo)
+        assertNull(r.xmp)
+    }
+
+    // ---------- 增益图合成 ----------
+
+    @Test
+    fun gainMapIsDecodableGrayJpeg() {
+        val base = RasterImage(64, 48, IntArray(64 * 48) { 0xFF808080.toInt() })
+        val mask = RasterImage(64, 48, IntArray(64 * 48) { i -> if (i % 7 == 0) 0xFFFFFFFF.toInt() else 0xFF000000.toInt() })
+        val g = LiveBridge.synthesizeGainMap(base, mask, 4.5f, HdrParams())
+        val img = ImageIO.read(g.jpeg.inputStream())
+        assertNotNull(img, "gain map must decode")
+        assertEquals(64, img.width)
+        assertEquals(48, img.height)
+        assertTrue(g.jpeg.size > 100 && g.jpeg.size < 64 * 48 * 2, "gray jpeg size: ${g.jpeg.size}")
+        assertEquals(kotlin.math.ln(5.5).toFloat() / kotlin.math.ln(2f), g.spec.gainMapMax, 0.01f)
+        assertTrue(g.stats.coverage > 0.1f && g.stats.coverage < 0.2f)
+    }
+
+    @Test
+    fun gainMapZeroWhenMaxGainZero() {
+        val base = RasterImage(32, 32, IntArray(32 * 32) { 0xFFFFFFFF.toInt() })
+        val g = LiveBridge.synthesizeGainMap(base, null, 0f, HdrParams())
+        val img = ImageIO.read(g.jpeg.inputStream())
+        for (y in 0 until img.height) for (x in 0 until img.width) assertEquals(0, img.getRGB(x, y) and 0xFF)
+        assertEquals(0f, g.spec.gainMapMax)
+    }
+
+    // ---------- 转换：vivo → Motion Photo ----------
+
+    @Test
+    fun convertLiveToMotionPhoto() {
+        val item = scanItem(sample("vivo_live_mask.jpg"), sample("vivo_live_mask.mp4"))
+        val out = File(System.getProperty("java.io.tmpdir"), "lb-test-${System.nanoTime()}").apply { mkdirs() }
+        try {
+            val r = LiveBridge.convert(item, out, ConvertOptions(Target.MOTION_PHOTO, verify = VerifyLevel.FULL))
+            assertTrue(r.ok, "convert failed: ${r.message} / ${r.checks}")
+            val f = r.outputs.single()
+            assertTrue(f.name.endsWith("MP.jpg"))
+            // 回读：识别为标准 Motion Photo（skip=ALREADY_STANDARD 是对标准格式的正常标注）
+            val back = LiveBridge.probe(f)
+            assertEquals(Flavor.MOTION_PHOTO, back.flavor)
+            assertEquals(SkipReason.ALREADY_STANDARD, back.skip)
+            assertEquals(item.video!!.length(), back.xmp?.container?.first { it.semantic == "MotionPhoto" }?.length)
+            // 主图像素数据逐字节相同
+            val srcLayout = Jpeg.scan(item.file)
+            val outLayout = Jpeg.scan(f)
+            assertTrue(Io.compareRange(item.file, srcLayout.firstSos, f, outLayout.firstSos, srcLayout.eoiEnd - srcLayout.firstSos))
+            // 视频字节与原 MP4 相同
+            val videoStart = outLayout.eoiEnd
+            assertTrue(Io.compareRange(item.video!!, 0L, f, videoStart, item.video!!.length()))
+            // 四关都过
+            assertEquals(4, r.checks.size)
+            assertTrue(r.checks.all { it.passed }, "${r.checks}")
+        } finally {
+            Io.deleteRecursively(out)
+        }
+    }
+
+    // ---------- 转换：vivo → Ultra HDR ----------
+
+    @Test
+    fun convertHdrToUltraHdr() {
+        val item = scanItem(sample("vivo_hdr_strong.jpg"), null)
+        val out = File(System.getProperty("java.io.tmpdir"), "lb-test-${System.nanoTime()}").apply { mkdirs() }
+        try {
+            val r = LiveBridge.convert(item, out, ConvertOptions(Target.ULTRA_HDR, verify = VerifyLevel.FULL), imageIoDecoder())
+            assertTrue(r.ok, "convert failed: ${r.message} / ${r.checks}")
+            val f = r.outputs.single()
+            val back = LiveBridge.probe(f)
+            assertEquals(Flavor.ULTRA_HDR, back.flavor)
+            assertEquals(2, back.mpf.size)
+            assertEquals(back.primaryEnd, back.mpf[0].size)
+            // MPF 的 offset 相对 TIFF 头：tiffOffset + offset == 增益图起点（== 主图结束）
+            val outLayout = Jpeg.scan(f)
+            val mpfInfo = Mpf.parse(f, outLayout)!!
+            assertEquals(back.primaryEnd, mpfInfo.tiffOffset + back.mpf[1].offset)
+            assertEquals(back.primaryEnd, back.mpf[1].offset + mpfInfo.tiffOffset)
+            assertEquals("1.0", back.xmp?.hdrgmVersion)
+            assertNotNull(back.xmp?.container?.first { it.semantic == "GainMap" })
+            // 增益图能解
+            val gm = LiveBridge.extractGainMap(f)
+            assertNotNull(gm)
+            assertNotNull(ImageIO.read(gm.inputStream()))
+            assertTrue(r.checks.all { it.passed }, "${r.checks}")
+            assertEquals(4, r.checks.size)
+        } finally {
+            Io.deleteRecursively(out)
+        }
+    }
+
+    @Test
+    fun convertHdrMotionCombo() {
+        val item = scanItem(sample("vivo_live_mask.jpg"), sample("vivo_live_mask.mp4"))
+        val out = File(System.getProperty("java.io.tmpdir"), "lb-test-${System.nanoTime()}").apply { mkdirs() }
+        try {
+            val r = LiveBridge.convert(item, out, ConvertOptions(Target.ULTRA_HDR_MOTION, verify = VerifyLevel.FULL), imageIoDecoder())
+            assertTrue(r.ok, "convert failed: ${r.message} / ${r.checks}")
+            val back = LiveBridge.probe(r.outputs.single())
+            assertEquals(Flavor.ULTRA_HDR_MOTION, back.flavor)
+            assertEquals(SkipReason.ALREADY_STANDARD, back.skip)
+            // 顺序：Primary → GainMap → MotionPhoto，视频到文件尾
+            val c = back.xmp!!.container.map { it.semantic }
+            assertEquals(listOf("Primary", "GainMap", "MotionPhoto"), c)
+            val len = back.xmp!!.container.associate { it.semantic to it.length }
+            assertEquals(r.outputs.single().length(), back.primaryEnd + len.getValue("GainMap") + len.getValue("MotionPhoto"))
+            assertTrue(r.checks.all { it.passed }, "${r.checks}")
+        } finally {
+            Io.deleteRecursively(out)
+        }
+    }
+
+    @Test
+    fun maxGainBelowThresholdIsRejected() {
+        val item = scanItem(sample("vivo_live_nomask.jpg"), sample("vivo_live_nomask.mp4"))
+        val out = File(System.getProperty("java.io.tmpdir"), "lb-test-${System.nanoTime()}").apply { mkdirs() }
+        try {
+            val r = LiveBridge.convert(item, out, ConvertOptions(Target.ULTRA_HDR), imageIoDecoder())
+            assertFalse(r.ok)
+            assertEquals(SkipReason.NO_HDR, r.skip)
+            assertTrue(out.listFiles().isNullOrEmpty())
+        } finally {
+            Io.deleteRecursively(out)
+        }
+    }
+
+    // ---------- 反向：Motion Photo → vivo 双文件 ----------
+
+    @Test
+    fun reverseMotionPhotoToVivoPair() {
+        val src = sample("std_hdr_motion_small.jpg")
+        val item = scanItem(src, null)
+        val out = File(System.getProperty("java.io.tmpdir"), "lb-test-${System.nanoTime()}").apply { mkdirs() }
+        try {
+            val r = LiveBridge.convert(item, out, ConvertOptions(Target.VIVO_PAIR))
+            assertTrue(r.ok, r.message)
+            assertEquals(2, r.outputs.size)
+            val jpg = r.outputs.first { it.extension == "jpg" }
+            val mp4 = r.outputs.first { it.extension == "mp4" }
+            // JPG：干净主图 + vivo 最简尾块，能被识别为 vivo 实况
+            val back = LiveBridge.probe(jpg, mp4)
+            assertEquals(Flavor.VIVO_LIVE, back.flavor, "${back.warnings}")
+            assertNotNull(back.vivo?.livePhotoId)
+            assertEquals(28, back.vivo!!.livePhotoId!!.length)
+            assertNull(back.xmp, "reverse output should drop standard XMP")
+            // MP4：原视频字节原样在前，后面追加 vivo 的 uuid box
+            val layout = Jpeg.scan(src)
+            val loc = Probe.locate(layout.eoiEnd, Xmp.parse(src, layout), Mpf.parse(src, layout), src.length())
+            assertTrue(loc.videoOk)
+            assertEquals(loc.videoLength + 168L, mp4.length(), "video + vivo uuid box")
+            assertTrue(Io.compareRange(src, loc.videoStart, mp4, 0L, loc.videoLength))
+            // uuid box 里的 ID 与 JPG 一致
+            assertEquals(back.vivo?.livePhotoId, Mp4.parse(mp4).livePhotoId)
+        } finally {
+            Io.deleteRecursively(out)
+        }
+    }
+
+    // ---------- 扫描 ----------
+
+    @Test
+    fun scanPairsByStem() {
+        val items = LiveBridge.scan(samples())
+        val live = items.first { it.file.name == "vivo_live_mask.jpg" }
+        assertNotNull(live.video)
+        assertEquals(Flavor.VIVO_LIVE_HDR, live.flavor)
+        assertTrue(live.canConvert)
+        val edit = items.first { it.file.name == "vivo_edit_copy.jpg" }
+        assertEquals(SkipReason.EDIT_COPY, edit.skip)
+        // 孤立 MP4 不进结果
+        assertTrue(items.none { it.file.extension == "mp4" })
+    }
+
+    // ---------- helpers ----------
+
+    private fun scanItem(jpg: File, video: File?): ScanItem {
+        val r = LiveBridge.probe(jpg, video)
+        return ScanItem(
+            jpg, video, r.flavor, r.image.width, r.image.height, jpg.length(), jpg.lastModified(),
+            r.vivo?.livePhotoId, r.vivo?.maxGain, r.vivo?.maskBytes != null,
+            r.videoInfo?.durationMs, r.videoInfo?.codec, r.videoInfo?.fullRange, r.skip,
+        )
+    }
+
+    /** 测试用的像素解码器：ImageIO + 子采样，不套 EXIF 旋转。 */
+    private fun imageIoDecoder(): PixelDecoder = PixelDecoder { file, maxEdge ->
+        val img = ImageIO.read(file) ?: return@PixelDecoder null
+        val scale = minOf(1f, maxEdge.toFloat() / maxOf(img.width, img.height))
+        val w = maxOf(1, Math.round(img.width * scale))
+        val h = maxOf(1, Math.round(img.height * scale))
+        val px = img.getRGB(0, 0, img.width, img.height, null, 0, img.width)
+        val base = RasterImage(img.width, img.height, px)
+        val scaled = if (w == img.width && h == img.height) base else RasterOps.scale(base, w, h)
+        scaled
+    }
+}
+
+/** 极简 JSON 数组解析：拆出每个对象，交给 JsonLite.parseObject（值全部是字符串）。 */
+internal object JsonLiteArray {
+    fun parse(text: String): List<Map<String, String>> {
+        val items = ArrayList<Map<String, String>>()
+        var i = text.indexOf('[')
+        if (i < 0) return items
+        i++
+        while (i < text.length) {
+            while (i < text.length && text[i] != '{' && text[i] != ']') i++
+            if (i >= text.length || text[i] == ']') break
+            val start = i
+            var depth = 0
+            var inStr = false
+            var esc = false
+            while (i < text.length) {
+                val c = text[i]
+                if (inStr) {
+                    if (esc) esc = false else if (c == '\\') esc = true else if (c == '"') inStr = false
+                } else when (c) {
+                    '"' -> inStr = true
+                    '{' -> depth++
+                    '}' -> { depth--; if (depth == 0) { i++; break } }
+                }
+                i++
+            }
+            items.add(JsonLite.parseObject(text.substring(start, i)))
+        }
+        return items
+    }
+}

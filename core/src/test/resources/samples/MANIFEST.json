@@ -1,0 +1,269 @@
+[
+ {
+  "tag": "vivo_live_mask",
+  "jpg": "vivo_live_mask.jpg",
+  "source": "IMG_20250728_191437.jpg",
+  "size": 2470312,
+  "mp4": "vivo_live_mask.mp4",
+  "mp4_size": 7340954,
+  "primary_end": 1704702,
+  "width": 3072,
+  "height": 4536,
+  "file_size": 2470312,
+  "kind": "vivo",
+  "maxGain": 1.0717826,
+  "livephoto_id": "1753701277367b305c4800000000",
+  "version": 2103,
+  "editSource": null,
+  "mask_bytes": 764439,
+  "mask_w": 1536,
+  "mask_h": 2268,
+  "streaminfo": [
+   [
+    2,
+    108,
+    10,
+    4
+   ],
+   [
+    2,
+    107,
+    10,
+    106
+   ],
+   [
+    3,
+    1,
+    1,
+    764439
+   ]
+  ],
+  "c_gain": null,
+  "c_motion": null
+ },
+ {
+  "tag": "vivo_live_nomask",
+  "jpg": "vivo_live_nomask.jpg",
+  "source": "lv_0_20250812160741.jpg",
+  "size": 247696,
+  "mp4": "vivo_live_nomask.mp4",
+  "mp4_size": 295290,
+  "width": 1280,
+  "height": 720,
+  "primary_end": 247552,
+  "file_size": 247696,
+  "kind": "vivo",
+  "maxGain": null,
+  "livephoto_id": "1754986061109000000000000000",
+  "version": 2014,
+  "editSource": null,
+  "mask_bytes": null,
+  "mask_w": null,
+  "mask_h": null,
+  "streaminfo": [],
+  "c_gain": null,
+  "c_motion": null
+ },
+ {
+  "tag": "vivo_live_nomask2",
+  "jpg": "vivo_live_nomask2.jpg",
+  "source": "IMG_20250721_172457.jpg",
+  "size": 4661385,
+  "mp4": "vivo_live_nomask2.mp4",
+  "mp4_size": 5738328,
+  "primary_end": 4660730,
+  "width": 3072,
+  "height": 4536,
+  "file_size": 4661385,
+  "kind": "vivo",
+  "maxGain": null,
+  "livephoto_id": "1753089897647feb66d200000000",
+  "version": 2014,
+  "editSource": null,
+  "mask_bytes": null,
+  "mask_w": null,
+  "mask_h": null,
+  "streaminfo": [
+   [
+    2,
+    108,
+    10,
+    4
+   ],
+   [
+    2,
+    107,
+    10,
+    106
+   ]
+  ],
+  "c_gain": null,
+  "c_motion": null
+ },
+ {
+  "tag": "vivo_hdr_nonlive",
+  "jpg": "vivo_hdr_nonlive.jpg",
+  "source": "IMG_20251001_211909.jpg",
+  "size": 1683486,
+  "primary_end": 985869,
+  "width": 4096,
+  "height": 3512,
+  "file_size": 1683486,
+  "kind": "vivo",
+  "maxGain": 0.28072834,
+  "livephoto_id": null,
+  "version": 2014,
+  "editSource": null,
+  "mask_bytes": 696690,
+  "mask_w": 2048,
+  "mask_h": 1756,
+  "streaminfo": [
+   [
+    2,
+    108,
+    10,
+    4
+   ],
+   [
+    2,
+    107,
+    10,
+    362
+   ],
+   [
+    3,
+    1,
+    1,
+    696690
+   ]
+  ],
+  "c_gain": null,
+  "c_motion": null
+ },
+ {
+  "tag": "vivo_hdr_strong",
+  "jpg": "vivo_hdr_strong.jpg",
+  "source": "IMG_20250803_201415.jpg",
+  "size": 2556920,
+  "primary_end": 1850198,
+  "width": 3072,
+  "height": 4536,
+  "file_size": 2556920,
+  "kind": "vivo",
+  "maxGain": 4.5,
+  "livephoto_id": null,
+  "version": 2014,
+  "editSource": null,
+  "mask_bytes": 706057,
+  "mask_w": 1536,
+  "mask_h": 2268,
+  "streaminfo": [
+   [
+    2,
+    108,
+    10,
+    4
+   ],
+   [
+    2,
+    107,
+    10,
+    106
+   ],
+   [
+    3,
+    1,
+    1,
+    706057
+   ]
+  ],
+  "c_gain": null,
+  "c_motion": null
+ },
+ {
+  "tag": "vivo_edit_copy",
+  "jpg": "vivo_edit_copy.jpg",
+  "source": "IMG_20260405_162138.jpg",
+  "size": 174566,
+  "width": 524,
+  "height": 944,
+  "primary_end": 174203,
+  "file_size": 174566,
+  "kind": "vivo",
+  "maxGain": null,
+  "livephoto_id": null,
+  "version": 2200,
+  "editSource": "图片编辑",
+  "mask_bytes": null,
+  "mask_w": null,
+  "mask_h": null,
+  "streaminfo": [],
+  "c_gain": null,
+  "c_motion": null
+ },
+ {
+  "tag": "std_hdr_motion_small",
+  "jpg": "std_hdr_motion_small.jpg",
+  "source": "IMG_20250628_205710.jpg",
+  "size": 90816,
+  "width": 176,
+  "height": 176,
+  "primary_end": 21799,
+  "file_size": 90816,
+  "kind": "standard",
+  "xmp": "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\" x:xmptk=\"Adobe XMP Core 5.1.0-jc003\">\n  <rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">\n    <rdf:Description rdf:about=\"\"\n        xmlns:hdrgm=\"http://ns.adobe.com/hdr-gain-map/1.0/\"\n        xmlns:GCamera=\"http://ns.google.com/photos/1.0/camera/\"\n        xmlns:OpCamera=\"http://ns.oplus.com/photos/1.0/camera/\"\n        xmlns:Container=\"http://ns.google.com/photos/1.0/container/\"\n        xmlns:Item=\"http://ns.google.com/photos/1.0/container/item/\"\n      hdrgm:Version=\"1.0\"\n      GCamera:MotionPhoto=\"1\"\n      GCamera:MotionPhotoVersion=\"1\"\n      GCamera:MotionPhotoPresentationTimestampUs=\"1533000\"\n      OpCamera:MotionPhotoPrimaryPresentationTimestampUs=\"1533000\"\n      OpCamera:MotionPhotoOwner=\"oplus\"\n      OpCamera:OLivePhotoVersion=\"2\"\n      OpCamera:VideoLength=\"64486\"\n      OpCamera:MotionPhotoVideoStart=\"0\"\n      OpCamera:MotionPhotoVideoEnd=\"3088000\"\n      OpCamera:MotionPhotoEnable=\"False\"\n      OpCamera:MotionPhotoSoundEnable=\"True\"\n      OpCamera:MotionPhotoEditorFlag=\"1\">\n      <Container:Directory>\n        <rdf:Seq>\n          <rdf:li rdf:parseType=\"Resource\">\n            <Container:Item\n              Item:Mime=\"image/jpeg\"\n              Item:Semantic=\"Primary\"\n              Item:Length=\"0\"\n              Item:Padding=\"0\"/>\n          </rdf:li>\n          <rdf:li rdf:parseType=\"Resource\">\n            <Container:Item\n              Item:Mime=\"image/jpeg\"\n              Item:Semantic=\"GainMap\"\n              Item:Length=\"3109\"\n              Item:Padding=\"0\"/>\n          </rdf:li>\n          <rdf:li rdf:parseType=\"Resource\">\n            <Container:Item\n              Item:Mime=\"video/mp4\"\n              Item:Semantic=\"MotionPhoto\"\n              Item:Length=\"65908\"\n              Item:Padding=\"0\"/>\n          </rdf:li>\n        </rdf:Seq>\n      </Container:Directory>\n    </rdf:Description>\n  </rdf:RDF>\n</x:xmpmeta>",
+  "container": {
+   "Primary": 0,
+   "GainMap": 3109,
+   "MotionPhoto": 65908
+  },
+  "c_gain": 3109,
+  "c_motion": 65908
+ },
+ {
+  "tag": "std_hdr_motion",
+  "jpg": "std_hdr_motion.jpg",
+  "source": "IMG20250626073955.jpg",
+  "size": 8555174,
+  "width": 4096,
+  "height": 3584,
+  "primary_end": 2428563,
+  "file_size": 8555174,
+  "kind": "standard",
+  "xmp": "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\" x:xmptk=\"Adobe XMP Core 5.1.0-jc003\">\n  <rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">\n    <rdf:Description rdf:about=\"\"\n        xmlns:hdrgm=\"http://ns.adobe.com/hdr-gain-map/1.0/\"\n        xmlns:GCamera=\"http://ns.google.com/photos/1.0/camera/\"\n        xmlns:OpCamera=\"http://ns.oplus.com/photos/1.0/camera/\"\n        xmlns:Container=\"http://ns.google.com/photos/1.0/container/\"\n        xmlns:Item=\"http://ns.google.com/photos/1.0/container/item/\"\n      hdrgm:Version=\"1.0\"\n      GCamera:MotionPhoto=\"1\"\n      GCamera:MotionPhotoVersion=\"1\"\n      GCamera:MotionPhotoPresentationTimestampUs=\"466774\"\n      OpCamera:MotionPhotoPrimaryPresentationTimestampUs=\"466774\"\n      OpCamera:MotionPhotoOwner=\"oplus\"\n      OpCamera:OLivePhotoVersion=\"2\"\n      OpCamera:VideoLength=\"6042804\">\n      <Container:Directory>\n        <rdf:Seq>\n          <rdf:li rdf:parseType=\"Resource\">\n            <Container:Item\n              Item:Mime=\"image/jpeg\"\n              Item:Semantic=\"Primary\"\n              Item:Length=\"0\"\n              Item:Padding=\"0\"/>\n          </rdf:li>\n          <rdf:li rdf:parseType=\"Resource\">\n            <Container:Item\n              Item:Mime=\"image/jpeg\"\n              Item:Semantic=\"GainMap\"\n              Item:Length=\"69084\"\n              Item:Padding=\"0\"/>\n          </rdf:li>\n          <rdf:li rdf:parseType=\"Resource\">\n            <Container:Item\n              Item:Mime=\"video/mp4\"\n              Item:Semantic=\"MotionPhoto\"\n              Item:Length=\"6057527\"/>\n          </rdf:li>\n        </rdf:Seq>\n      </Container:Directory>\n    </rdf:Description>\n  </rdf:RDF>\n</x:xmpmeta>",
+  "container": {
+   "Primary": 0,
+   "GainMap": 69084,
+   "MotionPhoto": 6057527
+  },
+  "c_gain": 69084,
+  "c_motion": 6057527
+ },
+ {
+  "tag": "std_hdr_only",
+  "jpg": "std_hdr_only.jpg",
+  "source": "IMG20250629130002.jpg",
+  "size": 3385480,
+  "width": 3072,
+  "height": 4608,
+  "primary_end": 3259709,
+  "file_size": 3385480,
+  "kind": "standard",
+  "xmp": "<x:xmpmeta\n  xmlns:x=\"adobe:ns:meta/\"\n  x:xmptk=\"Adobe XMP Core 5.1.2\">\n  <rdf:RDF\n    xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">\n    <rdf:Description\n      xmlns:Container=\"http://ns.google.com/photos/1.0/container/\"\n      xmlns:Item=\"http://ns.google.com/photos/1.0/container/item/\"\n      xmlns:hdrgm=\"http://ns.adobe.com/hdr-gain-map/1.0/\"\n      hdrgm:Version=\"1.0\">\n      <Container:Directory>\n        <rdf:Seq>\n          <rdf:li\n            rdf:parseType=\"Resource\">\n            <Container:Item\n              Item:Semantic=\"Primary\"\n              Item:Mime=\"image/jpeg\"/>\n          </rdf:li>\n          <rdf:li\n            rdf:parseType=\"Resource\">\n            <Container:Item\n              Item:Semantic=\"GainMap\"\n              Item:Mime=\"image/jpeg\"\n              Item:Length=\"111048\"/>\n          </rdf:li>\n        </rdf:Seq>\n      </Container:Directory>\n    </rdf:Description>\n  </rdf:RDF>\n</x:xmpmeta>",
+  "container": {
+   "GainMap": 111048
+  },
+  "c_gain": 111048,
+  "c_motion": null
+ },
+ {
+  "tag": "plain",
+  "jpg": "plain.jpg",
+  "size": 703469,
+  "file_size": 703469,
+  "primary_end": 703469,
+  "kind": "plain",
+  "c_gain": null,
+  "c_motion": null
+ }
+]

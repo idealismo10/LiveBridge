@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 主题图标（monochrome）：同一形状语言，花形里挖出播放三角和高光圆点，系统负责着色。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M80,54 A8.2,8.2 0 0 0 76.52,67 A8.2,8.2 0 0 0 67,76.52 A8.2,8.2 0 0 0 54,80 A8.2,8.2 0 0 0 41,76.52 A8.2,8.2 0 0 0 31.48,67 A8.2,8.2 0 0 0 28,54 A8.2,8.2 0 0 0 31.48,41 A8.2,8.2 0 0 0 41,31.48 A8.2,8.2 0 0 0 54,28 A8.2,8.2 0 0 0 67,31.48 A8.2,8.2 0 0 0 76.52,41 A8.2,8.2 0 0 0 80,54 Z M46,42 L46,68 L68,55 Z M68,35.5 a5.5,5.5 0 1 0 0,11 a5.5,5.5 0 1 0 0,-11 Z" />
+</vector>

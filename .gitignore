@@ -1,0 +1,28 @@
+# 构建产物
+build/
+.gradle/
+app/build/
+core/build/
+*.iml
+.idea/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# 本机配置（含 SDK 路径，因机器而异）
+local.properties
+
+# 测试样本是开发者的私人照片（含拍摄时间/地点 EXIF），不入库。
+# 需要跑测试时自行放到 core/src/test/resources/samples/，清单见该目录的说明。
+core/src/test/resources/samples/*.jpg
+core/src/test/resources/samples/*.mp4
+
+# 临时产物
+tmp/
+*.log
+*.hprof
+.DS_Store
+
+# Python 缓存
+__pycache__/
+*.pyc

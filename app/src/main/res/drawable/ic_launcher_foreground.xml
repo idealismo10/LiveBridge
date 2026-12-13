@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  自适应图标前景：M3 Expressive 的「花瓣/饼干」形状语言。
+  十二瓣花形（白色）= 照片；中间圆角播放三角（青蓝）= 实况；右上暖黄圆点 = HDR 高光。
+  所有内容都在 66dp 安全区内（中心 54,54，最大半径约 29.5）。
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M80,54 A8.2,8.2 0 0 0 76.52,67 A8.2,8.2 0 0 0 67,76.52 A8.2,8.2 0 0 0 54,80 A8.2,8.2 0 0 0 41,76.52 A8.2,8.2 0 0 0 31.48,67 A8.2,8.2 0 0 0 28,54 A8.2,8.2 0 0 0 31.48,41 A8.2,8.2 0 0 0 41,31.48 A8.2,8.2 0 0 0 54,28 A8.2,8.2 0 0 0 67,31.48 A8.2,8.2 0 0 0 76.52,41 A8.2,8.2 0 0 0 80,54 Z" />
+
+    <path
+        android:fillColor="#FF1B5E7A"
+        android:strokeColor="#FF1B5E7A"
+        android:strokeWidth="3"
+        android:strokeLineJoin="round"
+        android:pathData="M47,44 L47,66 L66,55 Z" />
+
+    <path
+        android:fillColor="#FFFFC857"
+        android:pathData="M68,35.5 a5.5,5.5 0 1 0 0,11 a5.5,5.5 0 1 0 0,-11 Z" />
+</vector>

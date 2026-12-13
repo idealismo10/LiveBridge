@@ -1,0 +1,148 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">实况互通</string>
+    <string name="channel_convert_name">转换进度</string>
+    <string name="channel_convert_desc">批量转换时的进度通知</string>
+
+    <!-- 底部导航 -->
+    <string name="nav_gallery">相册</string>
+    <string name="nav_tasks">任务</string>
+    <string name="nav_history">记录</string>
+    <string name="nav_settings">设置</string>
+    <string name="tab_gallery">相册</string>
+    <string name="tab_tasks">任务</string>
+    <string name="tab_history">记录</string>
+    <string name="tab_settings">设置</string>
+
+    <!-- 相册页 -->
+    <string name="gallery_title">实况互通</string>
+    <string name="gallery_scan">扫描</string>
+    <string name="gallery_scanning">正在扫描…</string>
+    <string name="gallery_status_idle">尚未扫描</string>
+    <string name="gallery_status_progress">扫描中 %1$d/%2$d</string>
+    <string name="gallery_status_done">共 %1$d 张，可转换 %2$d 张</string>
+    <string name="gallery_error">扫描失败：%1$s</string>
+    <string name="scanning_hint">正在读取文件头尾…</string>
+    <string name="empty_album">DCIM/Camera 里还没有照片</string>
+    <string name="empty_filter">这个筛选下没有照片</string>
+    <string name="filter_all">全部</string>
+    <string name="filter_convertible">可转</string>
+    <string name="filter_live">实况</string>
+    <string name="filter_hdr">HDR</string>
+    <string name="filter_skipped">跳过</string>
+    <string name="badge_live">实况</string>
+    <string name="badge_hdr">HDR</string>
+    <string name="selected_n">已选 %1$d 张</string>
+    <string name="action_select_all">全选</string>
+    <string name="action_convert">转换</string>
+    <string name="action_cancel">取消</string>
+    <string name="action_back">返回</string>
+    <string name="convert_n">转换 %1$d 张</string>
+    <string name="target_label">目标：%1$s</string>
+
+    <!-- 权限 -->
+    <string name="permission_title">需要相册读取权限</string>
+    <string name="permission_desc">为了识别 DCIM/Camera 里的照片和视频，需要读取相册。应用不会上传任何文件。</string>
+    <string name="permission_grant">授予权限</string>
+
+    <!-- 详情页 -->
+    <string name="detail_title">照片详情</string>
+    <string name="detail_loading">正在解析…</string>
+    <string name="detail_sdr">SDR 原图</string>
+    <string name="detail_hdr">模拟 HDR</string>
+    <string name="detail_hdr_synthesized">现场合成增益图（vivo 原片）</string>
+    <string name="detail_hdr_existing">文件自带增益图</string>
+    <string name="detail_not_vivo">这张照片不是 vivo 实况/XDR，暂不提供转换</string>
+    <string name="detail_no_action">这张照片没有可用的转换（普通照片不需要转换）</string>
+    <string name="detail_section_identify">识别结果</string>
+    <string name="detail_section_vivo">vivo 私有字段</string>
+    <string name="detail_section_video">视频参数</string>
+    <string name="detail_section_segments">JPEG 段表</string>
+    <string name="detail_section_container">Container 长度链</string>
+    <string name="detail_section_warnings">警告</string>
+    <string name="detail_expand">展开 %1$d 段</string>
+    <string name="detail_collapse">收起段表</string>
+    <string name="field_flavor">形态</string>
+    <string name="field_size">文件大小</string>
+    <string name="field_dimension">尺寸</string>
+    <string name="field_bit_depth">位深</string>
+    <string name="field_bit_depth_value">%1$d bit · %2$d 通道</string>
+    <string name="field_orientation">EXIF 方向</string>
+    <string name="field_icc">色彩空间</string>
+    <string name="field_skip">跳过原因</string>
+    <string name="field_max_gain">maxGain</string>
+    <string name="field_live_id">实况 ID</string>
+    <string name="field_mask_bytes">蒙版字节数</string>
+    <string name="field_tail_bytes">尾块字节数</string>
+    <string name="field_version">尾块版本</string>
+    <string name="field_codec">编码</string>
+    <string name="field_duration">时长</string>
+    <string name="field_audio">音轨</string>
+    <string name="field_full_range">全范围</string>
+    <string name="value_none">无</string>
+    <string name="value_yes">是</string>
+    <string name="value_no">否</string>
+    <string name="value_unknown">未知</string>
+
+    <!-- 校验 / 结果 -->
+    <string name="check_title">四关校验</string>
+    <string name="check_passed">通过</string>
+    <string name="check_failed">未通过</string>
+    <string name="check_passed_kind">%1$s 通过</string>
+    <string name="check_failed_kind">%1$s 未通过</string>
+    <string name="check_ok">通过</string>
+    <string name="check_no">未通过</string>
+    <string name="result_ok">转换成功</string>
+    <string name="result_fail">转换失败</string>
+    <string name="result_success">转换成功</string>
+    <string name="result_failure">转换失败</string>
+    <string name="result_close">关闭</string>
+    <string name="dialog_ok">知道了</string>
+    <string name="cancel">取消</string>
+    <string name="outputs_count">输出 %1$d 个文件</string>
+
+    <!-- 任务页 -->
+    <string name="tasks_title">任务</string>
+    <string name="tasks_empty">还没有转换任务</string>
+    <string name="tasks_overall">已完成 %1$d/%2$d</string>
+    <string name="tasks_stage">阶段：%1$s</string>
+    <string name="tasks_waiting">等待中</string>
+    <string name="tasks_done">已完成</string>
+    <string name="tasks_failed">失败：%1$s</string>
+    <string name="tasks_retry">重试</string>
+
+    <!-- 记录页 -->
+    <string name="history_title">记录</string>
+    <string name="history_empty">还没有转换记录</string>
+    <string name="history_open">查看输出</string>
+    <string name="history_delete">删除</string>
+    <string name="history_delete_title">删除这条记录？</string>
+    <string name="history_delete_desc">会同时删除这些输出文件：\n%1$s</string>
+    <string name="history_delete_confirm">删除</string>
+    <string name="history_delete_failed">删除失败，请稍后再试</string>
+    <string name="history_summary">%1$s · %2$s</string>
+    <string name="history_outputs">输出 %1$d 个</string>
+    <string name="history_checks">校验 %1$d/%2$d</string>
+
+    <!-- 设置页 -->
+    <string name="settings_title">设置</string>
+    <string name="settings_section_hdr">HDR 参数</string>
+    <string name="settings_section_behavior">转换行为</string>
+    <string name="settings_section_output">输出</string>
+    <string name="settings_min_gain">HDR 判定阈值（maxGain）</string>
+    <string name="settings_gain_scale">HDR 强度</string>
+    <string name="settings_max_log2">增益上限（log2）</string>
+    <string name="settings_mask_full">蒙版满幅值</string>
+    <string name="settings_mask_curve">蒙版曲线指数</string>
+    <string name="settings_knee">启发式起点</string>
+    <string name="settings_use_mask">使用高光蒙版</string>
+    <string name="settings_verify">校验级别</string>
+    <string name="settings_verify_full">完整校验</string>
+    <string name="settings_verify_fast">快速校验</string>
+    <string name="settings_write_vivo_tail">反向转换写 vivo 尾块（实验）</string>
+    <string name="settings_keep_vendor_xmp">保留厂商 XMP（实验）</string>
+    <string name="settings_output_dir">输出目录</string>
+    <string name="settings_about">关于</string>
+    <string name="settings_about_desc">把 vivo X100s Pro 的实况 / XDR 照片转成国际标准格式：Motion Photo、Ultra HDR 以及两者组合。转换在本地完成。</string>
+    <string name="settings_version">版本 %1$s</string>
+</resources>
