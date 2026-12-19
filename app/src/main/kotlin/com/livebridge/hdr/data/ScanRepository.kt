@@ -150,9 +150,11 @@ class ScanRepository(context: Context) {
     private suspend fun scanFull(cache: ScanCache, onProgress: (Int, Int) -> Unit): List<GalleryItem> {
         val dir = File(Environment.getExternalStorageDirectory(), SOURCE_DIR)
         val dirExists = dir.isDirectory
+        // list() 返回 null 就是没有读取权限（canRead 在 FUSE 上不一定准），按读不到处理
+        val dirReadable = dirExists && dir.canRead() && dir.list() != null
 
         // 目录可读就先走目录快路径；listFiles 返回 null / 空时退回 MediaStore
-        if (dirExists && dir.canRead()) {
+        if (dirReadable) {
             val items = ScanCache.scanIncremental(dir, cache, onProgress)
             if (items.isNotEmpty()) {
                 val index = MediaIndex.query(appContext, SOURCE_DIR)
@@ -166,6 +168,8 @@ class ScanRepository(context: Context) {
         val media = MediaIndex.queryCamera(appContext)
         if (media.images.isEmpty() && media.videos.isEmpty()) {
             if (!dirExists) throw ScanException("找不到目录 $SOURCE_DIR")
+            // 目录在、MediaStore 也查不到：多半是没有读取权限（比如只授了视频权限），别报「没有照片」
+            if (!dirReadable) throw ScanException("无法读取 $SOURCE_DIR，请到系统设置里检查相册权限")
             return emptyList() // 目录存在但确实没照片
         }
         val jpgs = media.images.keys.map(::File).sortedBy { it.name }

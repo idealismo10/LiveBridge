@@ -99,8 +99,17 @@ class MainViewModel {
     private var scanJob: Job? = null
     /** 扫描进行中又来了新请求（比如用户改了授权范围）：记下来，扫完按新方式再扫一次。 */
     private var rescanAccess: GalleryAccess? = null
+    /** 已经按哪种授权方式自动扫过；切页签重新进入相册页时不会重复扫。 */
+    private var autoScannedAccess: GalleryAccess? = null
 
     // ---------- 相册 ----------
+
+    /** 首帧之后由相册页调用：第一次或授权方式变了才自动扫一次。 */
+    fun scanOnFirstFrame(access: GalleryAccess) {
+        if (autoScannedAccess == access) return
+        autoScannedAccess = access
+        scan(access)
+    }
 
     fun scan(access: GalleryAccess = GalleryAccess.FULL) {
         if (_scanning.value) {

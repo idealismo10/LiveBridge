@@ -32,24 +32,24 @@ class ScanCache(context: Context) {
     private var map: Map<String, Entry>? = null
 
     private data class Entry(val size: Long, val mtime: Long, val flavor: Flavor, val width: Int, val height: Int,
-                             val liveId: String?, val maxGain: Float?, val hasMask: Boolean, val skip: SkipReason?)
-
-    /** 按文件当前的 size/mtime 查缓存；没有或已变化返回 null。 */
-    suspend fun lookup(f: File): Cached? {
-        load()
-        return lookupLoaded(f)
-    }
+                             val liveId: String?, val maxGain: Float?, val hasMask: Boolean, val skip: SkipReason?,
+                             /** 识别时有没有配上视频；旧缓存没有这一项（null），一律当没命中。 */
+                             val videoPresent: Boolean?)
 
     /** 缓存整体加载一次（多线程扫描前先调用，避免每个线程各读一遍文件）。 */
     suspend fun warmUp() {
         load()
     }
 
-    /** 缓存已加载后的同步查询，可在任意线程调用；没加载过就当没命中。 */
-    fun lookupLoaded(f: File): Cached? {
+    /**
+     * 缓存已加载后的同步查询，可在任意线程调用；没加载过就当没命中。
+     * [video] 是这次扫描给这张照片配上的视频（没有就传 null）：配对状态和缓存里记的不一样就重新识别。
+     */
+    fun lookupLoaded(f: File, video: File?): Cached? {
         val m = map ?: return null
         val e = m[f.absolutePath] ?: return null
         if (e.size != f.length() || e.mtime != f.lastModified()) return null
+        if (e.videoPresent != (video != null)) return null
         return Cached(e.flavor, e.width, e.height, e.liveId, e.maxGain, e.hasMask, e.skip)
     }
 
@@ -60,7 +60,7 @@ class ScanCache(context: Context) {
             if (item.file.absolutePath !in probed) continue
             m[item.file.absolutePath] = Entry(
                 item.sizeBytes, item.dateModified, item.flavor, item.width, item.height,
-                item.livePhotoId, item.maxGain, item.hasMask, item.skip,
+                item.livePhotoId, item.maxGain, item.hasMask, item.skip, item.video != null,
             )
         }
         if (prune) {
@@ -89,6 +89,7 @@ class ScanCache(context: Context) {
                     if (o.has("g")) o.getDouble("g").toFloat() else null,
                     o.getBoolean("k"),
                     o.optString("r").ifEmpty { null }?.let { runCatching { SkipReason.valueOf(it) }.getOrNull() },
+                    if (o.has("v")) o.getBoolean("v") else null,
                 )
             }
             out
@@ -107,6 +108,7 @@ class ScanCache(context: Context) {
             if (e.maxGain != null) o.put("g", e.maxGain.toDouble())
             o.put("k", e.hasMask)
             o.put("r", e.skip?.name ?: "")
+            if (e.videoPresent != null) o.put("v", e.videoPresent)
             arr.put(o)
         }
         val tmp = File(file.parentFile, file.name + ".tmp")
@@ -130,7 +132,7 @@ class ScanCache(context: Context) {
 
         /**
          * 增量扫描：对 [dir] 里每个 JPG，先查缓存，命中就跳过识别；没命中的交给 [LiveBridge.scanItem]。
-         * 配对视频的变化（新增 / 删除 mp4）会让对应 JPG 的缓存失效，因为视频存在与否会影响 flavor。
+         * 配对视频的变化（新增 / 删除 mp4）会让对应 JPG 的缓存失效，因为视频存在与否会影响识别结果。
          */
         suspend fun scanIncremental(dir: File, cache: ScanCache, onProgress: (done: Int, total: Int) -> Unit): List<ScanItem> =
             withContext(Dispatchers.IO) {
@@ -162,9 +164,11 @@ class ScanCache(context: Context) {
                 val probed = ConcurrentHashMap.newKeySet<String>()
                 val one: (File) -> ScanItem = { jpg ->
                     val video = videoByBase[jpg.nameWithoutExtension]
-                    val c = cache.lookupLoaded(jpg)
-                    // 命中缓存时还要确认视频配对状态没变：缓存里的 flavor 带「实况」而视频现在没了（或反过来）→ 重新识别
-                    val item = if (c != null && c.flavor.hasMotion == (video != null)) {
+                    val c = cache.lookupLoaded(jpg, video)
+                    // 能不能复用只看「识别时有没有配上视频」这一项（缓存里记着）。
+                    // 不能只看 flavor 带不带「实况」：没配到视频时也能从尾块认出实况，但 skip 会是「不是实况照片」，
+                    // 等视频回来后如果照旧复用，照片就一直显示不能转。
+                    val item = if (c != null) {
                         ScanItem(jpg, video, c.flavor, c.width, c.height, jpg.length(), jpg.lastModified(),
                             c.liveId, c.maxGain, c.hasMask, null, null, null, c.skip)
                     } else {

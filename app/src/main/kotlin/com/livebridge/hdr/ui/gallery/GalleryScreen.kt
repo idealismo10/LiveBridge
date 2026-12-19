@@ -114,6 +114,10 @@ fun GalleryScreen(viewModel: MainViewModel, onOpenDetail: (GalleryItem) -> Unit)
 
     val imagePermission = GalleryPermission.imagePermission
     val videoPermission = GalleryPermission.videoPermission
+    // 冷却记录变化后要重新读 canAsk（拒绝返回时权限状态没变，否则不会触发重组）
+    val permRevision by AppGraph.permissionPrefs.revision.collectAsState()
+    val canAskImage = remember(permRevision) { AppGraph.permissionPrefs.canAsk(imagePermission) }
+    val canAskVideo = remember(permRevision) { videoPermission?.let { AppGraph.permissionPrefs.canAsk(it) } ?: false }
 
     var access by remember { mutableStateOf(GalleryPermission.photoAccess(context)) }
     var hasVideo by remember { mutableStateOf(GalleryPermission.hasVideo(context)) }
@@ -135,18 +139,20 @@ fun GalleryScreen(viewModel: MainViewModel, onOpenDetail: (GalleryItem) -> Unit)
         ActivityResultContracts.RequestPermission(),
     ) {
         val newAccess = GalleryPermission.photoAccess(context)
+        val changed = newAccess != access
         access = newAccess
         hasVideo = GalleryPermission.hasVideo(context)
         when (newAccess) {
             PhotoAccess.NONE -> AppGraph.permissionPrefs.markDenied(imagePermission)
             else -> AppGraph.permissionPrefs.clear(imagePermission)
         }
-        if (newAccess != PhotoAccess.NONE) {
+        // 授权方式变了由 LaunchedEffect(access) 触发扫描；没变（只是重新选过照片）就这里手动重扫
+        if (newAccess != PhotoAccess.NONE && !changed) {
             viewModel.scan(if (newAccess == PhotoAccess.FULL) GalleryAccess.FULL else GalleryAccess.PARTIAL)
         }
         // 图片完整授权后，如果还需要视频权限且不在冷却期，接着走视频说明弹窗
         if (newAccess == PhotoAccess.FULL && videoPermission != null && !hasVideo &&
-            AppGraph.permissionPrefs.canAsk(videoPermission)
+            canAskVideo
         ) {
             showVideoDialog = true
         }
@@ -159,6 +165,8 @@ fun GalleryScreen(viewModel: MainViewModel, onOpenDetail: (GalleryItem) -> Unit)
         hasVideo = GalleryPermission.hasVideo(context)
         if (hasVideo) {
             videoPermission?.let { AppGraph.permissionPrefs.clear(it) }
+            // 刚拿到视频权限：之前没配对上的实况要重新扫一遍才能配上
+            if (access == PhotoAccess.FULL) viewModel.scan(GalleryAccess.FULL)
         } else {
             videoPermission?.let { AppGraph.permissionPrefs.markDenied(it) }
         }
@@ -169,26 +177,28 @@ fun GalleryScreen(viewModel: MainViewModel, onOpenDetail: (GalleryItem) -> Unit)
         ActivityResultContracts.RequestPermission(),
     ) {
         val newAccess = GalleryPermission.photoAccess(context)
+        val changed = newAccess != access
         access = newAccess
         hasVideo = GalleryPermission.hasVideo(context)
-        if (newAccess != PhotoAccess.NONE) {
+        if (newAccess != PhotoAccess.NONE && !changed) {
             viewModel.scan(if (newAccess == PhotoAccess.FULL) GalleryAccess.FULL else GalleryAccess.PARTIAL)
         }
     }
 
     val notificationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
-    // access 从 NONE 变成 FULL/PARTIAL 时扫一次；冷启动已授权的话首帧后再扫
+    // access 从 NONE 变成 FULL/PARTIAL 时扫一次；冷启动已授权的话首帧后再扫。
+    // 切页签会重新进入组合，所以交给 ViewModel 记住「这种授权方式已经自动扫过」。
     LaunchedEffect(access) {
         if (access != PhotoAccess.NONE) {
             withFrameNanos { }
-            viewModel.scan(if (access == PhotoAccess.PARTIAL) GalleryAccess.PARTIAL else GalleryAccess.FULL)
+            viewModel.scanOnFirstFrame(if (access == PhotoAccess.PARTIAL) GalleryAccess.PARTIAL else GalleryAccess.FULL)
         }
     }
 
     if (access == PhotoAccess.NONE) {
         PermissionIntro(
-            canAsk = AppGraph.permissionPrefs.canAsk(imagePermission),
+            canAsk = canAskImage,
             onGrant = { showImageDialog = true },
             onOpenSettings = { openAppSettings(context) },
         )
@@ -290,10 +300,11 @@ fun GalleryScreen(viewModel: MainViewModel, onOpenDetail: (GalleryItem) -> Unit)
                     onOpenSettings = { openAppSettings(context) },
                 )
             }
-            if (videoPermission != null && !hasVideo) {
+            // 部分授权时照片和视频都由用户的选择决定，不存在「单独缺视频权限」，不显示这条
+            if (access == PhotoAccess.FULL && videoPermission != null && !hasVideo) {
                 VideoMissingBanner(
                     // 视频说明弹窗只在刚拿到图片权限时自动弹一次；老用户可以在这里主动点「授权」
-                    canAsk = AppGraph.permissionPrefs.canAsk(videoPermission),
+                    canAsk = canAskVideo,
                     onAsk = { showVideoDialog = true },
                     onOpenSettings = { openAppSettings(context) },
                 )
@@ -414,7 +425,8 @@ private fun GalleryHeader(status: String, scanning: Boolean, onScan: () -> Unit)
             // 标题：窄宽度下自动缩小字号，不折行、不截断（大字体时也放得下）
             BasicText(
                 text = stringResource(R.string.gallery_title),
-                style = MaterialTheme.typography.headlineMedium,
+                // BasicText 不读 LocalContentColor，style 里没给颜色就是黑色，深色模式下会看不见
+                style = MaterialTheme.typography.headlineMedium.copy(color = MaterialTheme.colorScheme.onBackground),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 autoSize = TextAutoSize.StepBased(
