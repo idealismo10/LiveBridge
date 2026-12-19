@@ -128,6 +128,26 @@ class LiveBridgeTest {
         assertEquals(0f, g.spec.gainMapMax)
     }
 
+    /** 蒙版为 0 的地方不提亮，哪怕主图是纯白（否则白色水印条会被满幅提亮）。 */
+    @Test
+    fun gainMapFollowsZeroMaskOnWhiteBase() {
+        val white = RasterImage(48, 32, IntArray(48 * 32) { 0xFFFFFFFF.toInt() })
+        val black = RasterImage(48, 32, IntArray(48 * 32) { 0xFF000000.toInt() })
+        // 有蒙版且全 0：增益图全 0
+        val masked = LiveBridge.synthesizeGainMap(white, black, 4.5f, HdrParams())
+        val img = ImageIO.read(masked.jpeg.inputStream())
+        var max = 0
+        for (y in 0 until img.height) for (x in 0 until img.width) max = maxOf(max, img.getRGB(x, y) and 0xFF)
+        assertEquals(0, max, "mask = 0 must mean no gain")
+        assertEquals(0f, masked.stats.coverage)
+        assertTrue(masked.stats.usedMask)
+        // 同一张纯白主图、没有蒙版：退回亮度启发式，高光拿满增益
+        val heuristic = LiveBridge.synthesizeGainMap(white, null, 4.5f, HdrParams())
+        val img2 = ImageIO.read(heuristic.jpeg.inputStream())
+        assertTrue((img2.getRGB(10, 10) and 0xFF) >= 250, "white base without mask should get full gain")
+        assertFalse(heuristic.stats.usedMask)
+    }
+
     // ---------- 转换：vivo → Motion Photo ----------
 
     @Test
@@ -259,6 +279,28 @@ class LiveBridgeTest {
     }
 
     // ---------- 扫描 ----------
+
+    /** 轻量扫描（只读头尾）的识别结果必须和完整解析一致：形态、跳过原因、蒙版、maxGain、尺寸、实况 ID。 */
+    @Test
+    fun quickScanAgreesWithFullProbe() {
+        val dir = samples()
+        val jpgs = dir.listFiles { f -> f.isFile && f.name.lowercase().endsWith(".jpg") }!!.sortedBy { it.name }
+        assertTrue(jpgs.size >= 10)
+        for (jpg in jpgs) {
+            val mp4 = File(dir, jpg.nameWithoutExtension + ".mp4").takeIf { it.isFile }
+            val full = LiveBridge.probe(jpg, mp4)
+            val quick = LiveBridge.scanItem(jpg, mp4)
+            val tag = jpg.name
+            assertEquals(full.flavor, quick.flavor, "$tag flavor")
+            assertEquals(full.skip, quick.skip, "$tag skip")
+            assertEquals(full.image.width, quick.width, "$tag width")
+            assertEquals(full.image.height, quick.height, "$tag height")
+            assertEquals(full.vivo?.livePhotoId, quick.livePhotoId, "$tag livePhotoId")
+            assertEquals(full.vivo?.maxGain, quick.maxGain, "$tag maxGain")
+            assertEquals(full.vivo?.maskBytes != null, quick.hasMask, "$tag hasMask")
+            assertEquals(full.videoInfo?.durationMs, quick.videoDurationMs, "$tag duration")
+        }
+    }
 
     @Test
     fun scanPairsByStem() {

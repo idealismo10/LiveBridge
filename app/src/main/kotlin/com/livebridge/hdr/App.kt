@@ -37,6 +37,8 @@ class App : Application() {
         AppGraph.init(this)
         createNotificationChannel()
         com.livebridge.hdr.platform.AndroidDecodeCheck.install()
+        // 增益图编码：core 的 ImageIO 兜底在手机上不存在，必须注入 Bitmap.compress 实现
+        com.livebridge.hdr.platform.AndroidGrayJpeg.install()
         // 转换时内存吃紧，系统回调一到就把缩略图缓存清掉
         registerComponentCallbacks(object : ComponentCallbacks2 {
             override fun onTrimMemory(level: Int) {

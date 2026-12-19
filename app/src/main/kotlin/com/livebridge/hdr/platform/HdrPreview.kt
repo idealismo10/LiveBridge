@@ -119,8 +119,10 @@ object HdrPreviewLoader {
     private fun attachGainmap(base: Bitmap, gain: Bitmap, spec: GainMapSpec): Bitmap? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return null
         return runCatching {
-            // setGainmap 会改 bitmap 本身，所以必须拷一份，不能动「SDR 原图」页用的 base
-            val sdr = base.copy(Bitmap.Config.ARGB_8888, false) ?: return@runCatching null
+            // setGainmap 会改 bitmap 本身，所以必须拷一份，不能动「SDR 原图」页用的 base。
+            // setGainmap 要求位图可变，copy 的第二个参数必须是 true，否则抛异常、被 runCatching 吞掉，
+            // 界面就悄悄退回「压回 8 位的模拟 HDR」——看不出任何 HDR 效果。
+            val sdr = base.copy(Bitmap.Config.ARGB_8888, true) ?: return@runCatching null
             // 增益图：单通道灰度 → ARGB，系统只取亮度
             val gainArgb = if (gain.config != Bitmap.Config.ARGB_8888) {
                 gain.copy(Bitmap.Config.ARGB_8888, false) ?: return@runCatching null

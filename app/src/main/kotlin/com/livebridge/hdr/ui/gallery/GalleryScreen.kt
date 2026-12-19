@@ -68,6 +68,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import com.livebridge.core.SkipReason
 import com.livebridge.core.Target
 import com.livebridge.hdr.GalleryFilter
 import com.livebridge.hdr.MainViewModel
@@ -107,14 +108,13 @@ fun GalleryScreen(
     }
 
     val visible = remember(items, filter) { items.filter { filter.matches(it) } }
-    val convertible = remember(visible) { visible.filter { it.item.canConvert } }
     val selectedItems = remember(items, selected) { items.filter { it.key in selected } }
     val selectedConvertible = remember(selectedItems) { selectedItems.filter { it.item.canConvert } }
     var targetName by rememberSaveable { mutableStateOf(Target.MOTION_PHOTO.name) }
     val target = remember(targetName) { runCatching { Target.valueOf(targetName) }.getOrDefault(Target.MOTION_PHOTO) }
 
     val convertNow = {
-        val source = if (selected.isNotEmpty()) selectedConvertible else convertible
+        val source = selectedConvertible
         if (source.isNotEmpty()) {
             viewModel.startConversion(source.map { it.item }, target)
             viewModel.clearSelection()
@@ -124,10 +124,10 @@ fun GalleryScreen(
 
     Scaffold(
         bottomBar = {
-            if (items.isNotEmpty()) {
+            if (selectedConvertible.isNotEmpty()) {
                 ConvertBar(
-                    count = if (selected.isNotEmpty()) selectedConvertible.size else convertible.size,
-                    enabled = if (selected.isNotEmpty()) selectedConvertible.isNotEmpty() else convertible.isNotEmpty(),
+                    count = selectedConvertible.size,
+                    enabled = true,
                     target = target,
                     onTargetChange = { targetName = it.name },
                     onConvert = { convertNow() },
@@ -356,7 +356,7 @@ private fun GalleryCell(
     LaunchedEffect(item.key) {
         bitmap = ThumbnailLoader.load(context, item.uri, item.item.file, 256)
     }
-    val skipped = item.item.skip != null
+    val skipped = item.item.skip != null && item.item.skip != SkipReason.ALREADY_STANDARD
     val dim = if (skipped) 0.4f else 1f
     Box(
         Modifier
@@ -397,7 +397,7 @@ private fun GalleryCell(
         }
 
         val skip = item.item.skip
-        if (skip != null) {
+        if (skip != null && skip != SkipReason.ALREADY_STANDARD) {
             Surface(
                 color = Color.Black.copy(alpha = 0.62f),
                 contentColor = Color.White,

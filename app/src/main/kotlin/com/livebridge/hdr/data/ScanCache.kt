@@ -6,12 +6,17 @@ import com.livebridge.core.LiveBridge
 import com.livebridge.core.ScanItem
 import com.livebridge.core.SkipReason
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * 扫描结果的增量缓存。
@@ -31,7 +36,18 @@ class ScanCache(context: Context) {
 
     /** 按文件当前的 size/mtime 查缓存；没有或已变化返回 null。 */
     suspend fun lookup(f: File): Cached? {
-        val m = map ?: load()
+        load()
+        return lookupLoaded(f)
+    }
+
+    /** 缓存整体加载一次（多线程扫描前先调用，避免每个线程各读一遍文件）。 */
+    suspend fun warmUp() {
+        load()
+    }
+
+    /** 缓存已加载后的同步查询，可在任意线程调用；没加载过就当没命中。 */
+    fun lookupLoaded(f: File): Cached? {
+        val m = map ?: return null
         val e = m[f.absolutePath] ?: return null
         if (e.size != f.length() || e.mtime != f.lastModified()) return null
         return Cached(e.flavor, e.width, e.height, e.liveId, e.maxGain, e.hasMask, e.skip)
@@ -103,8 +119,11 @@ class ScanCache(context: Context) {
 
     companion object {
         /**
-         * 增量扫描：对 [dir] 里每个 JPG，先查缓存，命中就跳过识别；没命中的交给 [LiveBridge.probe]。
+         * 增量扫描：对 [dir] 里每个 JPG，先查缓存，命中就跳过识别；没命中的交给 [LiveBridge.scanItem]。
          * 配对视频的变化（新增 / 删除 mp4）会让对应 JPG 的缓存失效，因为视频存在与否会影响 flavor。
+         *
+         * 识别用多线程：手机上每个文件的 open / read 都要过存储的 FUSE，耗时以毫秒计，
+         * 单线程 1309 张要一分多钟，6 个线程并行后是十几秒。
          */
         suspend fun scanIncremental(dir: File, cache: ScanCache, onProgress: (done: Int, total: Int) -> Unit): List<ScanItem> =
             withContext(Dispatchers.IO) {
@@ -112,39 +131,43 @@ class ScanCache(context: Context) {
                 val mp4s = HashMap<String, File>()
                 dir.listFiles { f -> f.isFile && f.name.lowercase().endsWith(".mp4") }?.forEach { mp4s[it.nameWithoutExtension] = it }
 
-                val out = ArrayList<ScanItem>(jpgs.size)
-                val probed = HashSet<String>()
-                var done = 0
-                for (jpg in jpgs) {
+                cache.warmUp()
+                val total = jpgs.size
+                val done = AtomicInteger(0)
+                val probed = ConcurrentHashMap.newKeySet<String>()
+                val one: (File) -> ScanItem = { jpg ->
                     val video = mp4s[jpg.nameWithoutExtension]
-                    val c = cache.lookup(jpg)
-                    val item = if (c != null) {
-                        // 命中缓存，但要确认视频配对状态没变：缓存里的 flavor 带「实况」而视频现在没了 → 重新识别
-                        val cachedHasVideo = c.flavor.hasMotion
-                        if (cachedHasVideo != (video != null)) {
-                            probeFresh(jpg, video).also { probed.add(jpg.absolutePath) }
-                        } else {
-                            ScanItem(jpg, video, c.flavor, c.width, c.height, jpg.length(), jpg.lastModified(),
-                                c.liveId, c.maxGain, c.hasMask, null, null, null, c.skip)
-                        }
+                    val c = cache.lookupLoaded(jpg)
+                    // 命中缓存时还要确认视频配对状态没变：缓存里的 flavor 带「实况」而视频现在没了（或反过来）→ 重新识别
+                    val item = if (c != null && c.flavor.hasMotion == (video != null)) {
+                        ScanItem(jpg, video, c.flavor, c.width, c.height, jpg.length(), jpg.lastModified(),
+                            c.liveId, c.maxGain, c.hasMask, null, null, null, c.skip)
                     } else {
                         probeFresh(jpg, video).also { probed.add(jpg.absolutePath) }
                     }
-                    out.add(item)
-                    done++
-                    onProgress(done, jpgs.size)
+                    onProgress(done.incrementAndGet(), total)
+                    item
+                }
+
+                val workers = minOf(6, Runtime.getRuntime().availableProcessors()).coerceAtLeast(1)
+                val out = if (workers <= 1 || total < 64) {
+                    jpgs.map(one)
+                } else {
+                    coroutineScope {
+                        val chunk = (total + workers - 1) / workers
+                        jpgs.chunked(chunk).map { part -> async { part.map(one) } }.awaitAll().flatten()
+                    }
                 }
                 cache.store(out, probed)
                 out
             }
 
-        private fun probeFresh(jpg: File, video: File?): ScanItem {
-            val r = LiveBridge.probe(jpg, video)
-            return ScanItem(
-                jpg, video, r.flavor, r.image.width, r.image.height, jpg.length(), jpg.lastModified(),
-                r.vivo?.livePhotoId, r.vivo?.maxGain, r.vivo?.maskBytes != null,
-                r.videoInfo?.durationMs, r.videoInfo?.codec, r.videoInfo?.fullRange, r.skip,
-            )
-        }
+        /**
+         * 识别一张没命中缓存的照片。
+         *
+         * 用 core 的轻量扫描（只读文件头尾），不用完整解析：完整解析要把整个文件读完找主图 EOI，
+         * 1309 张首次全量扫描实测要 4.5 分钟。转换前 core 会再完整解析一次，识别结果以那时为准。
+         */
+        private fun probeFresh(jpg: File, video: File?): ScanItem = LiveBridge.scanItem(jpg, video)
     }
 }

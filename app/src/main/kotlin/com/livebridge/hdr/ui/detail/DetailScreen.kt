@@ -1,5 +1,10 @@
 package com.livebridge.hdr.ui.detail
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.pm.ActivityInfo
+import android.widget.ImageView
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -38,6 +43,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -56,6 +62,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import com.livebridge.core.AssetReport
 import com.livebridge.core.CheckResult
 import com.livebridge.core.Target
@@ -175,6 +182,17 @@ private fun DetailPreview(detail: DetailState) {
     val current = pagerState.currentPage
     val sdr = detail.sdr
     val simulated = detail.simulated
+    val realHdr = simulated?.hdrGainmap
+    val hdrLabel = stringResource(R.string.detail_hdr)
+
+    // 真实 HDR 只在窗口是 HDR 色彩模式时生效：硬件加速的 Canvas 才会自动套用增益图。
+    // 离开详情页（或这张照片没有可挂的增益图）就恢复默认，免得相册页白白占用 HDR 资源。
+    val activity = LocalContext.current.findActivity()
+    DisposableEffect(activity, realHdr) {
+        activity?.window?.colorMode =
+            if (realHdr != null) ActivityInfo.COLOR_MODE_HDR else ActivityInfo.COLOR_MODE_DEFAULT
+        onDispose { activity?.window?.colorMode = ActivityInfo.COLOR_MODE_DEFAULT }
+    }
 
     Column {
         Box(
@@ -199,15 +217,24 @@ private fun DetailPreview(detail: DetailState) {
                     }
 
                     else -> {
-                        if (simulated != null) {
-                            Image(
-                                bitmap = simulated.hdr.asImageBitmap(),
-                                contentDescription = stringResource(R.string.detail_hdr),
+                        val hdr = simulated?.hdr
+                        when {
+                            hdr == null -> Placeholder(detail.previewError ?: stringResource(R.string.detail_loading))
+                            // 挂载了增益图：走官方文档的路径（ImageView + HDR 色彩模式的窗口）
+                            realHdr != null -> AndroidView(
+                                modifier = Modifier.fillMaxSize(),
+                                factory = { ctx -> ImageView(ctx).apply { scaleType = ImageView.ScaleType.FIT_CENTER } },
+                                update = { view ->
+                                    view.setImageBitmap(hdr)
+                                    view.contentDescription = hdrLabel
+                                },
+                            )
+                            else -> Image(
+                                bitmap = hdr.asImageBitmap(),
+                                contentDescription = hdrLabel,
                                 contentScale = ContentScale.Fit,
                                 modifier = Modifier.fillMaxSize(),
                             )
-                        } else {
-                            Placeholder(detail.previewError ?: stringResource(R.string.detail_loading))
                         }
                     }
                 }
@@ -229,11 +256,15 @@ private fun DetailPreview(detail: DetailState) {
             }
         }
         if (current == 1) {
+            val source = when {
+                simulated == null -> ""
+                simulated.synthesized -> stringResource(R.string.detail_hdr_synthesized)
+                else -> stringResource(R.string.detail_hdr_existing)
+            }
             val caption = when {
-                simulated == null && detail.previewError != null -> detail.previewError.orEmpty()
-                simulated?.synthesized == true -> stringResource(R.string.detail_hdr_synthesized)
-                simulated != null -> stringResource(R.string.detail_hdr_existing)
-                else -> ""
+                simulated == null -> detail.previewError.orEmpty()
+                realHdr != null -> stringResource(R.string.detail_hdr_real, source)
+                else -> stringResource(R.string.detail_hdr_tonemapped, source)
             }
             if (caption.isNotEmpty()) {
                 Text(
@@ -505,3 +536,10 @@ private fun DetailActionBar(detail: DetailState, onConvert: (Target) -> Unit) {
 
 private fun formatDuration(ms: Long): String =
     if (ms <= 0) "-" else String.format(Locale.US, "%.2f s", ms / 1000.0)
+
+/** 从 Compose 的 Context 找到所在的 Activity（拿它的 window 设色彩模式）。 */
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}

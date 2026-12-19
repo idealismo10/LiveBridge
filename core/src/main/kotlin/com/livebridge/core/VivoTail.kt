@@ -1,6 +1,7 @@
 package com.livebridge.core
 
 import java.io.File
+import java.io.FileInputStream
 import java.security.MessageDigest
 import java.util.Locale
 
@@ -39,7 +40,8 @@ internal class VivoPeek(val json: Map<String, String>, val hasMask: Boolean)
 internal object VivoTail {
 
     private const val JSON_WINDOW = 256 * 1024
-    private const val MASK_WINDOW = 4L * 1024 * 1024
+    /** 轻量探测用的尾部窗口：JSON、streaminfo 都在文件最后几百字节里，64 KB 足够。 */
+    private const val PEEK_WINDOW = 64 * 1024
 
     private val MARK_VIVO = "vivo{".toByteArray(Charsets.ISO_8859_1)
     private val MARK_CAMERALBUM = "cameralbum!".toByteArray(Charsets.ISO_8859_1)
@@ -159,19 +161,54 @@ internal object VivoTail {
         )
     }
 
-    /** 只读文件尾：拿尾部 JSON 的键值，以及最后 4 MB 里有没有蒙版标记。 */
+    /**
+     * 只读文件尾：拿尾部 JSON 的键值，判断有没有高光蒙版。
+     *
+     * 有蒙版 ⟺ 尾部有 `vivo{` JSON，并且主图 EOI 之后有 `streamdata` + SOI 的蒙版标记。
+     * 标记在蒙版 JPEG 之前，离文件尾隔着整张蒙版（实测 50 KB – 6 MB），所以不整段读：
+     *  - 蒙版很小：标记就在 64 KB 窗口里，直接看到；
+     *  - 否则拿 streaminfo 每一条的 d（字节数）当线索，到「streaminfo 起点 − d」附近找标记（每条只读 2.5 KB）。
+     *    蒙版那一条实测有 (3,1,1,d)、(3,1,0,d)、(2,15,1,d) 几种写法，d 与蒙版实际长度差几百字节，
+     *    所以不认死某一种写法，而是「哪条线索能把标记对上就用哪条」。
+     *
+     * 没有 `vivo{` 的文件不算有蒙版：完整解析同样认不出它的尾块（实测 240 张只有蒙版、没有 JSON，
+     * 完整解析把它们当普通照片；这里必须一致，否则相册会把它们标成「可转」但转换必然失败）。
+     *
+     * 已知盲区（1309 张实测 1 张）：尾块里蒙版前还有别的数据、且没有任何 streaminfo 条目对得上时认不出蒙版。
+     * 这类照片没有 maxGain，本来就转不了 HDR。
+     */
     fun peek(file: File, size: Long): VivoPeek {
-        val winStart = maxOf(0L, size - JSON_WINDOW)
-        val win = Io.readAt(file, winStart, (size - winStart).toInt())
-        val k = Io.lastIndexOf(win, win.size, MARK_VIVO)
-        var json: Map<String, String> = emptyMap()
-        if (k >= 0) {
+        // 手机上每次 open 都要过一遍存储的 FUSE，耗时以毫秒计，所以整个探测只开一次文件
+        FileInputStream(file).use { fis ->
+            val ch = fis.channel
+            val winStart = maxOf(0L, size - PEEK_WINDOW)
+            val win = Io.readAt(ch, winStart, (size - winStart).toInt())
+            val k = Io.lastIndexOf(win, win.size, MARK_VIVO)
+            if (k < 0) return VivoPeek(emptyMap(), false)
             val end = jsonEndIndex(win, k + 4)
-            json = JsonLite.parseObject(String(win, k + 4, end - (k + 4), Charsets.UTF_8))
+            val json = JsonLite.parseObject(String(win, k + 4, end - (k + 4), Charsets.UTF_8))
+            if (Io.indexOf(win, k, MARK_MASK) >= 0) return VivoPeek(json, true)
+
+            // streaminfo 连续若干条（每条 19 字节），紧挨在 streamcount 之前
+            val sc = Io.lastIndexOf(win, k, MARK_STREAMCOUNT)
+            if (sc >= 0) {
+                var p = sc
+                while (p - 19 >= 0 && Io.matchBytes(win, p - 19, MARK_STREAMINFO)) p -= 19
+                val count = (sc - p) / 19
+                // 蒙版结束于 streaminfo 之前：往回是 streamcount(13) + "vivo"(4) 才到 JSON 起点
+                val maskEnd = winStart + k - 13 - 19L * count
+                for (q in p until sc step 19) {
+                    if (q + 19 > win.size || !Io.matchBytes(win, q, MARK_STREAMINFO)) break
+                    val d = Io.u32(win, q + 15)
+                    if (d <= 0 || d > maskEnd) continue
+                    val center = maskEnd - d - MARK_MASK.size
+                    val from = maxOf(0L, center - 2048)
+                    val buf = Io.readAt(ch, from, (center + 512 - from).toInt())
+                    if (Io.indexOf(buf, buf.size, MARK_MASK) >= 0) return VivoPeek(json, true)
+                }
+            }
+            return VivoPeek(json, false)
         }
-        val from = maxOf(0L, size - MASK_WINDOW)
-        val hasMask = Io.findLast(file, from, size, MARK_MASK) >= 0
-        return VivoPeek(json, hasMask)
     }
 
     /** cameralbum 块里紧跟长度字段的 28 字符 ID（ASCII 数字 + 十六进制）。 */

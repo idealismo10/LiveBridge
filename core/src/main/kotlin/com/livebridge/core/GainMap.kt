@@ -36,6 +36,8 @@ internal object GainMap {
         val spec = HdrModel.gainMapSpec(maxGain, params)
         val peak = spec.gainMapMax
         val gray = ByteArray(w * h)
+        // 有蒙版就完全按蒙版算（v = 0 → 不提亮）；整张没有蒙版才走亮度启发式
+        val masked = m != null && params.useMask
         var sumLog2 = 0.0
         var nz = 0
         val threads = Runtime.getRuntime().availableProcessors().coerceIn(1, 4)
@@ -62,7 +64,7 @@ internal object GainMap {
                                 val mp = m.pixels[rowBase + x]
                                 HdrModel.maskValue(((mp shr 16) and 0xFF) / 255f, ((mp shr 8) and 0xFF) / 255f, (mp and 0xFF) / 255f, params)
                             } else 0f
-                            val g = HdrModel.gainLog2(baseY, maskV, maxGain, params)
+                            val g = HdrModel.gainLog2(baseY, maskV, maxGain, params, masked)
                             val q = if (peak <= 0f) 0 else Math.round(g / peak * 255f).coerceIn(0, 255)
                             gray[rowBase + x] = q.toByte()
                             if (q > 0) { localSum += g; localNz++ }

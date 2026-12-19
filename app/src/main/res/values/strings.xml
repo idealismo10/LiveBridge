@@ -52,6 +52,8 @@
     <string name="detail_hdr">模拟 HDR</string>
     <string name="detail_hdr_synthesized">现场合成增益图（vivo 原片）</string>
     <string name="detail_hdr_existing">文件自带增益图</string>
+    <string name="detail_hdr_real">真实 HDR：%1$s，已按屏幕亮度余量提亮</string>
+    <string name="detail_hdr_tonemapped">模拟 HDR（压回 8 位显示）：%1$s</string>
     <string name="detail_not_vivo">这张照片不是 vivo 实况/XDR，暂不提供转换</string>
     <string name="detail_no_action">这张照片没有可用的转换（普通照片不需要转换）</string>
     <string name="detail_section_identify">识别结果</string>

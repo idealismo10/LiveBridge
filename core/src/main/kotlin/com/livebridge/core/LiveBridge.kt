@@ -12,6 +12,21 @@ object LiveBridge {
     fun probe(jpg: File, video: File? = null): AssetReport = Probe.probe(jpg, video)
 
     /**
+     * 轻量识别一张照片（及其配对视频），给扫描用。
+     * 只读文件头尾，不做整文件 EOI 扫描；识别结果与 [probe] 一致，转换前会再完整解析一次。
+     */
+    fun scanItem(jpg: File, video: File? = null): ScanItem {
+        val q = Probe.quick(jpg, video)
+        return ScanItem(
+            file = jpg, video = video, flavor = q.flavor,
+            width = q.width, height = q.height, sizeBytes = jpg.length(),
+            dateModified = jpg.lastModified(), livePhotoId = q.liveId, maxGain = q.maxGain,
+            hasMask = q.hasMask, videoDurationMs = q.videoDurationMs, videoCodec = q.videoCodec,
+            videoFullRange = q.videoFullRange, skip = q.skip,
+        )
+    }
+
+    /**
      * 扫描目录：配对 JPG + MP4，识别每张照片的形态。
      * 只读文件头尾，不解码像素。孤立 MP4 不会出现在结果里。
      */
@@ -23,17 +38,8 @@ object LiveBridge {
         }
         val out = ArrayList<ScanItem>(jpgs.size)
         jpgs.forEachIndexed { i, jpg ->
-            val q = Probe.quick(jpg)
             val video = mp4s[jpg.nameWithoutExtension]
-            // ID 冲突：JPG 说自己不是实况但旁边有 MP4，且 MP4 的 ID 与别处不同 → 不配对（宁可少配，不能配错）
-            val item = ScanItem(
-                file = jpg, video = video, flavor = q.flavor,
-                width = q.width, height = q.height, sizeBytes = jpg.length(),
-                dateModified = jpg.lastModified(), livePhotoId = q.liveId, maxGain = q.maxGain,
-                hasMask = q.hasMask, videoDurationMs = null, videoCodec = null, videoFullRange = null,
-                skip = q.skip,
-            )
-            out.add(item)
+            out.add(scanItem(jpg, video))
             onProgress?.invoke(i + 1, jpgs.size)
         }
         return out

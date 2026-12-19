@@ -77,12 +77,21 @@ object HdrModel {
      * @param baseY 主图的线性亮度（只在没有蒙版时用到）
      * @param maskV 蒙版值 v（0..1），用 [maskValue] 从蒙版像素算出来
      * @param maxGain 尾部 JSON 的 `com.vivo.xdr.maxGain`（额外增益，不是总倍率）
+     * @param masked 这张照片有没有可用的蒙版。有蒙版时**蒙版说了算**：
+     *        v = 0 表示「这里不提亮」，增益就是 0；只有整张照片都没有蒙版时，才退回按亮度启发式。
      */
-    fun gainLog2(baseY: Float, maskV: Float, maxGain: Float, p: HdrParams): Float {
+    fun gainLog2(baseY: Float, maskV: Float, maxGain: Float, p: HdrParams, masked: Boolean): Float {
         val boost = maxGain * p.gainScale
         if (boost <= 0f) return 0f
-        val w = if (p.useMask && maskV > p.maskFloor) {
-            ((maskV - p.maskFloor) / (p.maskFull - p.maskFloor)).coerceIn(0f, 1f).pow(p.maskCurve)
+        val w = if (masked) {
+            // 蒙版是「哪里提亮」的权重图：v = 0 就是不提亮。
+            // 不能把 v = 0 当成「没有蒙版」退回亮度启发式——那样纯白的水印条、白色墙面会被满幅提亮。
+            val span = p.maskFull - p.maskFloor
+            if (span <= 0f) {
+                if (maskV >= p.maskFull) 1f else 0f
+            } else {
+                ((maskV - p.maskFloor) / span).coerceIn(0f, 1f).pow(p.maskCurve)
+            }
         } else {
             smoothstep(p.knee, 1f, baseY)
         }

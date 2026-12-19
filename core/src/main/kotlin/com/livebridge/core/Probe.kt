@@ -22,6 +22,9 @@ internal class QuickProbe(
     val maxGain: Float?,
     val hasMask: Boolean,
     val skip: SkipReason?,
+    val videoDurationMs: Long? = null,
+    val videoCodec: String? = null,
+    val videoFullRange: Boolean? = null,
 )
 
 internal object Probe {
@@ -211,8 +214,9 @@ internal object Probe {
     /**
      * 轻量探测（扫描目录用）：只读 JPEG 头部 + 文件尾，不做整文件 EOI 扫描。
      * 标准格式下用 MPF 主图长度或「视频起点前两个字节是不是 EOI」来 O(1) 定位主图结束。
+     * 配对视频只走 box 头（拿实况 ID、时长），不读采样表。
      */
-    fun quick(jpg: File): QuickProbe {
+    fun quick(jpg: File, video: File? = null): QuickProbe {
         try {
             val fileSize = jpg.length()
             val layout = Jpeg.scan(jpg, 0L, -1L, true)
@@ -246,10 +250,14 @@ internal object Probe {
             val maxGain = JsonLite.floatOf(peek.json["com.vivo.xdr.maxGain"])
             val version = JsonLite.intOf(peek.json["version"])
             val editSource = peek.json["com.vivo.gallery.editSource"]
-            val flavor = classify(xmp, mpf, loc, liveId, null, maxGain, peek.hasMask)
-            val skip = skipFor(flavor, layout.ok, version, editSource, null, null, liveId)
+            val mp4 = video?.let { Mp4.parse(it, withSampleTable = false) }
+            val flavor = classify(xmp, mpf, loc, liveId, mp4?.livePhotoId, maxGain, peek.hasMask)
+            val skip = skipFor(flavor, layout.ok, version, editSource, video, mp4, liveId)
             val sof = layout.sof
-            return QuickProbe(flavor, sof?.width ?: 0, sof?.height ?: 0, liveId, maxGain, peek.hasMask, skip)
+            return QuickProbe(
+                flavor, sof?.width ?: 0, sof?.height ?: 0, liveId, maxGain, peek.hasMask, skip,
+                mp4?.durationMs, mp4?.codec, mp4?.fullRange,
+            )
         } catch (t: Throwable) {
             return QuickProbe(Flavor.UNKNOWN, 0, 0, null, null, false, SkipReason.CORRUPT)
         }
