@@ -6,14 +6,21 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
@@ -48,7 +55,14 @@ fun HistoryScreen(viewModel: MainViewModel) {
     var pendingDelete by remember { mutableStateOf<HistoryEntry?>(null) }
     var viewing by remember { mutableStateOf<HistoryEntry?>(null) }
 
-    Column(Modifier.fillMaxSize()) {
+    // 根布局不再整体避让系统栏：标题让开状态栏，列表底部留出导航条高度
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .statusBarsPadding(),
+    ) {
         Text(
             stringResource(R.string.history_title),
             style = MaterialTheme.typography.headlineMedium,
@@ -79,7 +93,12 @@ fun HistoryScreen(viewModel: MainViewModel) {
         } else {
             LazyColumn(
                 Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = 4.dp,
+                    bottom = navBottom + 24.dp,
+                ),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(entries, key = { it.id }) { entry ->
@@ -115,12 +134,16 @@ fun HistoryScreen(viewModel: MainViewModel) {
                             }
                         }
                     },
+                    modifier = Modifier.heightIn(min = 48.dp),
                 ) {
                     Text(stringResource(R.string.history_delete_confirm))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { pendingDelete = null }) {
+                TextButton(
+                    onClick = { pendingDelete = null },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
                     Text(stringResource(R.string.action_cancel))
                 }
             },
@@ -132,10 +155,21 @@ fun HistoryScreen(viewModel: MainViewModel) {
             onDismissRequest = { viewing = null },
             title = { Text(stringResource(R.string.history_open)) },
             text = {
-                Column {
+                Column(
+                    Modifier
+                        .heightIn(max = 360.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
                     entry.outputs.forEach { output ->
-                        TextButton(onClick = { viewModel.openOutput(output) }) {
-                            Text("${output.name} · ${output.sizeBytes / 1024} KB", maxLines = 1)
+                        TextButton(
+                            onClick = { viewModel.openOutput(output) },
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) {
+                            Text(
+                                "${output.name} · ${output.sizeBytes / 1024} KB",
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
                     }
                     entry.checks.forEach { check ->
@@ -147,7 +181,10 @@ fun HistoryScreen(viewModel: MainViewModel) {
                 }
             },
             confirmButton = {
-                TextButton(onClick = { viewing = null }) {
+                TextButton(
+                    onClick = { viewing = null },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
                     Text(stringResource(R.string.result_close))
                 }
             },
@@ -186,7 +223,7 @@ private fun HistoryCard(entry: HistoryEntry, onView: () -> Unit, onDelete: () ->
                 stringResource(R.string.history_summary, entry.flavor.label, entry.target.label),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
@@ -211,9 +248,13 @@ private fun HistoryCard(entry: HistoryEntry, onView: () -> Unit, onDelete: () ->
                 Text(
                     stringResource(R.string.history_checks, passed, entry.checks.size),
                     style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.weight(1f),
                 )
-                Spacer(Modifier.weight(1f))
-                TextButton(onClick = onView, enabled = entry.outputs.isNotEmpty()) {
+                TextButton(
+                    onClick = onView,
+                    enabled = entry.outputs.isNotEmpty(),
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
                     Text(stringResource(R.string.history_open))
                 }
             }

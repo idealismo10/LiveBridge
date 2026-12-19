@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12 及以上的备份 / 换机规则：只带设置和同意状态；转换记录、崩溃日志含文件路径，不带。 -->
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="sharedpref" path="." />
+        <exclude domain="file" path="history.json" />
+        <exclude domain="file" path="convert_queue.json" />
+        <exclude domain="file" path="crash" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="sharedpref" path="." />
+        <exclude domain="file" path="history.json" />
+        <exclude domain="file" path="convert_queue.json" />
+        <exclude domain="file" path="crash" />
+    </device-transfer>
+</data-extraction-rules>

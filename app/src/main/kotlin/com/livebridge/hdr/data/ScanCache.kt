@@ -27,7 +27,7 @@ import java.util.concurrent.atomic.AtomicInteger
  */
 class ScanCache(context: Context) {
 
-    private val file = File(context.cacheDir, "scan_cache.json")
+    private val file = File(context.cacheDir, CACHE_FILE)
     private val mutex = Mutex()
     private var map: Map<String, Entry>? = null
 
@@ -53,8 +53,8 @@ class ScanCache(context: Context) {
         return Cached(e.flavor, e.width, e.height, e.liveId, e.maxGain, e.hasMask, e.skip)
     }
 
-    /** 把一批文件的识别结果合并进缓存并落盘。 */
-    suspend fun store(items: List<ScanItem>, probed: Set<String>) = mutex.withLock {
+    /** 把一批文件的识别结果合并进缓存并落盘。[prune] 为 true 时清掉本次列表之外的旧条目。 */
+    suspend fun store(items: List<ScanItem>, probed: Set<String>, prune: Boolean = true) = mutex.withLock {
         val m = (map ?: load()).toMutableMap()
         for (item in items) {
             if (item.file.absolutePath !in probed) continue
@@ -63,9 +63,11 @@ class ScanCache(context: Context) {
                 item.livePhotoId, item.maxGain, item.hasMask, item.skip,
             )
         }
-        // 已经不存在的文件清掉
-        val alive = items.mapTo(HashSet()) { it.file.absolutePath }
-        m.keys.retainAll(alive)
+        if (prune) {
+            // 已经不存在的文件清掉
+            val alive = items.mapTo(HashSet()) { it.file.absolutePath }
+            m.keys.retainAll(alive)
+        }
         map = m
         runCatching { write(m) }
     }
@@ -118,25 +120,48 @@ class ScanCache(context: Context) {
     )
 
     companion object {
+        /** 扫描缓存文件名（cacheDir 下）。 */
+        private const val CACHE_FILE = "scan_cache.json"
+
+        /** 删除扫描缓存文件（「清除记录和缓存」用）。 */
+        fun clear(context: Context) {
+            File(context.cacheDir, CACHE_FILE).delete()
+        }
+
         /**
          * 增量扫描：对 [dir] 里每个 JPG，先查缓存，命中就跳过识别；没命中的交给 [LiveBridge.scanItem]。
          * 配对视频的变化（新增 / 删除 mp4）会让对应 JPG 的缓存失效，因为视频存在与否会影响 flavor。
-         *
-         * 识别用多线程：手机上每个文件的 open / read 都要过存储的 FUSE，耗时以毫秒计，
-         * 单线程 1309 张要一分多钟，6 个线程并行后是十几秒。
          */
         suspend fun scanIncremental(dir: File, cache: ScanCache, onProgress: (done: Int, total: Int) -> Unit): List<ScanItem> =
             withContext(Dispatchers.IO) {
                 val jpgs = dir.listFiles { f -> f.isFile && f.name.lowercase().endsWith(".jpg") }?.sortedBy { it.name } ?: emptyList()
-                val mp4s = HashMap<String, File>()
-                dir.listFiles { f -> f.isFile && f.name.lowercase().endsWith(".mp4") }?.forEach { mp4s[it.nameWithoutExtension] = it }
+                val mp4s = dir.listFiles { f -> f.isFile && f.name.lowercase().endsWith(".mp4") }?.toList() ?: emptyList()
+                scanFiles(jpgs, mp4s, cache, onProgress)
+            }
 
+        /**
+         * 对给定的 JPG / MP4 列表做增量扫描并配对（同名 jpg 和 mp4 配成实况）。
+         * [prune] 为 true 时（完整授权）清掉缓存里已不在本次列表中的条目；部分授权时传 false，
+         * 免得每次切换授权范围都丢掉其它文件的缓存、退回全量重扫。
+         *
+         * 识别用多线程：手机上每个文件的 open / read 都要过存储的 FUSE，耗时以毫秒计，
+         * 单线程 1309 张要一分多钟，4 个线程并行后是十几秒。
+         */
+        suspend fun scanFiles(
+            jpgs: List<File>,
+            mp4s: List<File>,
+            cache: ScanCache,
+            onProgress: (done: Int, total: Int) -> Unit,
+            prune: Boolean = true,
+        ): List<ScanItem> = withContext(Dispatchers.IO) {
+                val videoByBase = HashMap<String, File>()
+                mp4s.forEach { videoByBase[it.nameWithoutExtension] = it }
                 cache.warmUp()
                 val total = jpgs.size
                 val done = AtomicInteger(0)
                 val probed = ConcurrentHashMap.newKeySet<String>()
                 val one: (File) -> ScanItem = { jpg ->
-                    val video = mp4s[jpg.nameWithoutExtension]
+                    val video = videoByBase[jpg.nameWithoutExtension]
                     val c = cache.lookupLoaded(jpg)
                     // 命中缓存时还要确认视频配对状态没变：缓存里的 flavor 带「实况」而视频现在没了（或反过来）→ 重新识别
                     val item = if (c != null && c.flavor.hasMotion == (video != null)) {
@@ -149,7 +174,7 @@ class ScanCache(context: Context) {
                     item
                 }
 
-                val workers = minOf(6, Runtime.getRuntime().availableProcessors()).coerceAtLeast(1)
+                val workers = minOf(4, Runtime.getRuntime().availableProcessors()).coerceAtLeast(1)
                 val out = if (workers <= 1 || total < 64) {
                     jpgs.map(one)
                 } else {
@@ -158,7 +183,7 @@ class ScanCache(context: Context) {
                         jpgs.chunked(chunk).map { part -> async { part.map(one) } }.awaitAll().flatten()
                     }
                 }
-                cache.store(out, probed)
+                cache.store(out, probed, prune)
                 out
             }
 

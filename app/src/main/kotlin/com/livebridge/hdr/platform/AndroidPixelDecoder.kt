@@ -20,7 +20,13 @@ class AndroidPixelDecoder : PixelDecoder {
 
     override fun decode(file: File, maxLongEdge: Int): RasterImage? {
         val bitmap = decodeBitmap(file, maxLongEdge) ?: return null
-        return bitmap.toRaster()
+        // toRaster() 已把像素拷进 IntArray，立刻回收位图，降低峰值内存。
+        // 只回收这里自己解出来的位图；decodeBitmap 的其它调用方（预览等）还要用位图，不要动它们。
+        return try {
+            bitmap.toRaster()
+        } finally {
+            bitmap.recycle()
+        }
     }
 
     companion object {

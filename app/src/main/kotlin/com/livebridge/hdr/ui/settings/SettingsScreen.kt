@@ -1,18 +1,33 @@
 package com.livebridge.hdr.ui.settings
 
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -25,35 +40,87 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.livebridge.core.VerifyLevel
+import com.livebridge.hdr.AppGraph
 import com.livebridge.hdr.MainViewModel
 import com.livebridge.hdr.R
 import com.livebridge.hdr.data.AppSettings
+import com.livebridge.hdr.platform.CrashLogger
+import com.livebridge.hdr.platform.ExitKind
+import com.livebridge.hdr.platform.ExitRecord
+import com.livebridge.hdr.ui.legal.LegalDoc
+import com.livebridge.hdr.ui.legal.LegalDocumentScreen
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.text.DateFormat
+import java.util.Date
 import java.util.Locale
 
 /**
  * 设置页：常用的只有输出目录和校验级别；HDR 标定参数和实验开关收在「高级」里，默认不显示。
+ * 「隐私与数据」提供政策全文、清除数据、系统权限设置和撤回同意；「诊断」查看本机崩溃 / 异常退出记录。
  */
 @Composable
 fun SettingsScreen(viewModel: MainViewModel) {
     val settings by viewModel.settings.collectAsState()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var advanced by remember { mutableStateOf(false) }
+    // 点开隐私政策 / 用户协议后覆盖显示全文，返回键回到设置页
+    var openDoc by remember { mutableStateOf<LegalDoc?>(null) }
+    var confirmClear by remember { mutableStateOf(false) }
+    var confirmWithdraw by remember { mutableStateOf(false) }
+    // 诊断信息进入页面时读一次，不在组合过程中做磁盘 IO
+    var crashCount by remember { mutableStateOf(0) }
+    var exitRecords by remember { mutableStateOf<List<ExitRecord>>(emptyList()) }
+    var crashText by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(Unit) {
+        val loaded = withContext(Dispatchers.IO) {
+            CrashLogger.crashFiles(context).size to CrashLogger.exitHistory(context).take(5)
+        }
+        crashCount = loaded.first
+        exitRecords = loaded.second
+    }
+
+    val doc = openDoc
+    if (doc != null) {
+        BackHandler { openDoc = null }
+        LegalDocumentScreen(doc = doc, onBack = { openDoc = null })
+        return
+    }
+
+    // 根布局不再整体避让系统栏：列表内容可以滚到状态栏后面，底部留出导航条高度
+    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     LazyColumn(
         Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 24.dp),
+        contentPadding = PaddingValues(
+            start = 16.dp,
+            end = 16.dp,
+            top = statusTop + 16.dp,
+            bottom = navBottom + 24.dp,
+        ),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item {
@@ -99,10 +166,149 @@ fun SettingsScreen(viewModel: MainViewModel) {
                                     stringResource(
                                         if (level == VerifyLevel.FULL) R.string.settings_verify_full else R.string.settings_verify_fast,
                                     ),
-                                    maxLines = 1,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             },
                         )
+                    }
+                }
+            }
+        }
+
+        item {
+            SettingsSection(stringResource(R.string.settings_section_privacy), R.drawable.ic_info) {
+                SettingsActionRow(stringResource(R.string.settings_privacy_policy)) {
+                    openDoc = LegalDoc.PRIVACY
+                }
+                SettingsActionRow(stringResource(R.string.settings_terms)) {
+                    openDoc = LegalDoc.TERMS
+                }
+                SettingsActionRow(stringResource(R.string.settings_clear_records)) {
+                    confirmClear = true
+                }
+                SettingsActionRow(stringResource(R.string.settings_system_permissions)) {
+                    val intent = Intent(
+                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.fromParts("package", context.packageName, null),
+                    )
+                    runCatching { context.startActivity(intent) }.onFailure {
+                        Toast.makeText(context, R.string.settings_open_failed, Toast.LENGTH_SHORT).show()
+                    }
+                }
+                SettingsActionRow(stringResource(R.string.settings_withdraw_consent)) {
+                    confirmWithdraw = true
+                }
+            }
+        }
+
+        item {
+            SettingsSection(stringResource(R.string.settings_section_diagnostics), R.drawable.ic_error) {
+                Text(
+                    stringResource(R.string.diagnostic_crash_count, crashCount),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                if (crashCount > 0) {
+                    Row(Modifier.fillMaxWidth()) {
+                        TextButton(
+                            onClick = {
+                                scope.launch {
+                                    crashText = withContext(Dispatchers.IO) {
+                                        CrashLogger.latestCrashText(context) ?: ""
+                                    }
+                                }
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp),
+                        ) {
+                            Text(
+                                stringResource(R.string.diagnostic_view),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        TextButton(
+                            onClick = {
+                                scope.launch {
+                                    val intent = withContext(Dispatchers.IO) {
+                                        CrashLogger.shareIntent(context)
+                                    }
+                                    runCatching { context.startActivity(intent) }.onFailure {
+                                        Toast.makeText(context, R.string.diagnostic_share_failed, Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp),
+                        ) {
+                            Text(
+                                stringResource(R.string.diagnostic_share),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        TextButton(
+                            onClick = {
+                                scope.launch {
+                                    crashCount = withContext(Dispatchers.IO) {
+                                        CrashLogger.clear(context)
+                                        CrashLogger.crashFiles(context).size
+                                    }
+                                    crashText = null
+                                }
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp),
+                        ) {
+                            Text(
+                                stringResource(R.string.diagnostic_clear),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    stringResource(R.string.diagnostic_exit_title),
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                if (exitRecords.isEmpty()) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        stringResource(R.string.diagnostic_exit_none),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    exitRecords.forEach { record ->
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 4.dp),
+                        ) {
+                            Text(
+                                stringResource(
+                                    R.string.diagnostic_exit_meta,
+                                    formatTime(record.timeMs),
+                                    stringResource(record.kind.labelRes()),
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            val description = record.description
+                            Text(
+                                if (description.isBlank()) {
+                                    stringResource(R.string.diagnostic_exit_no_desc)
+                                } else {
+                                    description
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
                     }
                 }
             }
@@ -178,6 +384,92 @@ fun SettingsScreen(viewModel: MainViewModel) {
 
         item { AboutCard() }
     }
+
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            title = { Text(stringResource(R.string.settings_clear_records_title)) },
+            text = { Text(stringResource(R.string.settings_clear_records_desc)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmClear = false
+                        viewModel.clearRecordsAndCache {
+                            Toast.makeText(context, R.string.settings_cleared_toast, Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text(stringResource(R.string.settings_clear_records_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { confirmClear = false },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
+
+    if (confirmWithdraw) {
+        AlertDialog(
+            onDismissRequest = { confirmWithdraw = false },
+            title = { Text(stringResource(R.string.settings_withdraw_title)) },
+            text = { Text(stringResource(R.string.settings_withdraw_desc)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmWithdraw = false
+                        // clearRecordsAndCache 的 onDone 在主线程回调，撤回后 StateFlow 变化会自动回到同意页
+                        viewModel.clearRecordsAndCache {
+                            AppGraph.consent.withdraw()
+                        }
+                    },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text(stringResource(R.string.settings_withdraw_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { confirmWithdraw = false },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
+
+    crashText?.let { text ->
+        AlertDialog(
+            onDismissRequest = { crashText = null },
+            title = { Text(stringResource(R.string.diagnostic_crash_dialog_title)) },
+            text = {
+                Column(
+                    Modifier
+                        .heightIn(max = 360.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    Text(
+                        if (text.isBlank()) stringResource(R.string.diagnostic_crash_none) else text,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { crashText = null },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text(stringResource(R.string.result_close))
+                }
+            },
+        )
+    }
 }
 
 @Composable
@@ -204,6 +496,34 @@ private fun SettingsSection(
     }
 }
 
+/** 整行可点的设置项：左边标题，右边向右箭头；行高至少 48dp。 */
+@Composable
+private fun SettingsActionRow(title: String, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clickable(onClick = onClick)
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            title,
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.weight(1f),
+        )
+        Spacer(Modifier.width(8.dp))
+        Icon(
+            painterResource(R.drawable.ic_expand_more),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier
+                .size(18.dp)
+                .rotate(-90f),
+        )
+    }
+}
+
 @Composable
 private fun SliderRow(
     label: String,
@@ -225,16 +545,20 @@ private fun SliderRow(
     }
 }
 
+/** 整行可切换的开关行：点整行即可切换，Switch 自身不再响应点击（避免同一行两个点击目标）。 */
 @Composable
 private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .toggleable(value = checked, onValueChange = onChange, role = Role.Switch)
             .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-        Switch(checked = checked, onCheckedChange = onChange)
+        Spacer(Modifier.width(8.dp))
+        Switch(checked = checked, onCheckedChange = null)
     }
 }
 
@@ -242,8 +566,13 @@ private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Un
 private fun OutputDirPicker(current: String, choices: List<String>, onPick: (String) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     Box {
-        OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
-            Text(current, maxLines = 1)
+        OutlinedButton(
+            onClick = { expanded = true },
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp),
+        ) {
+            Text(current, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             choices.forEach { choice ->
@@ -281,5 +610,17 @@ private fun AboutCard() {
         )
     }
 }
+
+/** 异常退出类型 → 中文文案。 */
+private fun ExitKind.labelRes(): Int = when (this) {
+    ExitKind.CRASH -> R.string.diagnostic_kind_crash
+    ExitKind.ANR -> R.string.diagnostic_kind_anr
+    ExitKind.LOW_MEMORY -> R.string.diagnostic_kind_low_memory
+    ExitKind.OTHER -> R.string.diagnostic_kind_other
+}
+
+/** 异常退出时间，和记录页一样用系统的日期时间格式。 */
+private fun formatTime(ms: Long): String =
+    DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(ms))
 
 private fun format(value: Float): String = String.format(Locale.US, "%.2f", value)

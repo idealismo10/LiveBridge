@@ -73,6 +73,12 @@ class HistoryStore(context: Context) {
         write(next)
     }
 
+    /** 清空全部记录（设置页「清除记录和缓存」）。只删记录，不动已经输出的文件。 */
+    suspend fun clear() = mutex.withLock {
+        _entries.value = emptyList()
+        write(emptyList())
+    }
+
     private fun load(): List<HistoryEntry> = runCatching {
         if (!file.isFile) return@runCatching emptyList()
         val arr = JSONArray(file.readText())

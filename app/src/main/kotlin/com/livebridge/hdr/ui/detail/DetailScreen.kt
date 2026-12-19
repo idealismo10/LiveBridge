@@ -11,16 +11,21 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -61,6 +66,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.livebridge.core.AssetReport
@@ -124,72 +130,94 @@ fun DetailScreen(viewModel: MainViewModel, item: GalleryItem, onBack: () -> Unit
             )
         },
     ) { padding ->
-        Column(
+        // 这里取到的是 Scaffold 扣掉顶栏和底栏之后真正可用的内容区域：
+        // 预览高度按它自适应，宽屏时把内容列限制在 720dp 并水平居中。
+        BoxWithConstraints(
             Modifier
                 .padding(padding)
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState()),
+                .fillMaxSize(),
         ) {
-            DetailPreview(detail)
-
-            if (detail.loading) {
-                Row(
+            val previewHeight = previewHeightFor(maxHeight)
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                Column(
                     Modifier
+                        .fillMaxHeight()
+                        .widthIn(max = 720.dp)
                         .fillMaxWidth()
-                        .padding(24.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically,
+                        .verticalScroll(rememberScrollState()),
                 ) {
-                    LoadingIndicator(Modifier.size(24.dp))
-                    Spacer(Modifier.width(10.dp))
-                    Text(stringResource(R.string.detail_loading), style = MaterialTheme.typography.bodyMedium)
-                }
-            }
-            detail.error?.let { error ->
-                Text(
-                    error,
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(20.dp),
-                )
-            }
+                    DetailPreview(detail, previewHeight)
 
-            detail.report?.let { report ->
-                SummaryCard(
-                    report = report,
-                    direction = settings.direction,
-                    target = target,
-                    task = task,
-                    output = output,
-                    onOpen = viewModel::openOutput,
-                )
+                    if (detail.loading) {
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(24.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            LoadingIndicator(Modifier.size(24.dp))
+                            Spacer(Modifier.width(10.dp))
+                            Text(stringResource(R.string.detail_loading), style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                    detail.error?.let { error ->
+                        Text(
+                            error,
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(20.dp),
+                        )
+                    }
 
-                var expanded by remember { mutableStateOf(false) }
-                TextButton(
-                    onClick = { expanded = !expanded },
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                ) {
-                    Text(stringResource(if (expanded) R.string.detail_less else R.string.detail_more))
-                }
-                if (expanded) {
-                    IdentifyCard(report)
-                    VivoCard(report)
-                    VideoCard(report)
-                    SegmentCard(report)
-                    ContainerCard(report)
-                    WarningCard(report)
+                    detail.report?.let { report ->
+                        SummaryCard(
+                            report = report,
+                            direction = settings.direction,
+                            target = target,
+                            task = task,
+                            output = output,
+                            onOpen = viewModel::openOutput,
+                        )
+
+                        var expanded by remember { mutableStateOf(false) }
+                        TextButton(
+                            onClick = { expanded = !expanded },
+                            modifier = Modifier
+                                .padding(horizontal = 16.dp)
+                                .heightIn(min = 48.dp),
+                        ) {
+                            Text(stringResource(if (expanded) R.string.detail_less else R.string.detail_more))
+                        }
+                        if (expanded) {
+                            IdentifyCard(report)
+                            VivoCard(report)
+                            VideoCard(report)
+                            SegmentCard(report)
+                            ContainerCard(report)
+                            WarningCard(report)
+                        }
+                    }
+                    Spacer(Modifier.height(24.dp))
                 }
             }
-            Spacer(Modifier.height(24.dp))
         }
     }
 }
 
 // ---------- 预览 ----------
 
+/** 预览区高度：默认取可用高度的 45%（200–520dp），窗口很矮时取 60% 免得挤掉内容。 */
+private fun previewHeightFor(availableHeight: Dp): Dp =
+    if (availableHeight < 480.dp) {
+        availableHeight * 0.6f
+    } else {
+        (availableHeight * 0.45f).coerceIn(200.dp, 520.dp)
+    }
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun DetailPreview(detail: DetailState) {
+private fun DetailPreview(detail: DetailState, previewHeight: Dp) {
     val scope = rememberCoroutineScope()
     val pagerState = rememberPagerState(pageCount = { 2 })
     val current = pagerState.currentPage
@@ -211,7 +239,7 @@ private fun DetailPreview(detail: DetailState) {
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(320.dp)
+                .height(previewHeight)
                 .background(Color.Black),
         ) {
             HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
@@ -264,8 +292,17 @@ private fun DetailPreview(detail: DetailState) {
                     selected = current == index,
                     onClick = { scope.launch { pagerState.animateScrollToPage(index) } },
                     shape = SegmentedButtonDefaults.itemShape(index, 2),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp),
                     icon = {},
-                    label = { Text(stringResource(labelRes), maxLines = 1) },
+                    label = {
+                        Text(
+                            stringResource(labelRes),
+                            maxLines = 2,
+                            textAlign = TextAlign.Center,
+                        )
+                    },
                 )
             }
         }
@@ -346,7 +383,10 @@ private fun SummaryCard(
                     }
                     if (output != null) {
                         Spacer(Modifier.height(6.dp))
-                        OutlinedButton(onClick = { onOpen(output) }) {
+                        OutlinedButton(
+                            onClick = { onOpen(output) },
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) {
                             Text(stringResource(R.string.detail_open))
                         }
                     }
@@ -400,6 +440,7 @@ private fun DetailActionBar(target: Target?, task: ConvertTask?, onConvert: () -
         Column(
             Modifier
                 .fillMaxWidth()
+                .navigationBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 10.dp),
         ) {
             val busy = task?.running == true
@@ -412,9 +453,11 @@ private fun DetailActionBar(target: Target?, task: ConvertTask?, onConvert: () -
             Button(
                 onClick = onConvert,
                 enabled = target != null && !busy,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp),
             ) {
-                Text(stringResource(label), maxLines = 1)
+                Text(stringResource(label), textAlign = TextAlign.Center)
             }
             if (busy) {
                 LinearProgressIndicator(
@@ -540,7 +583,10 @@ private fun VideoCard(report: AssetReport) {
 private fun SegmentCard(report: AssetReport) {
     var expanded by remember { mutableStateOf(false) }
     SectionCard(stringResource(R.string.detail_section_segments), R.drawable.ic_table) {
-        TextButton(onClick = { expanded = !expanded }) {
+        TextButton(
+            onClick = { expanded = !expanded },
+            modifier = Modifier.heightIn(min = 48.dp),
+        ) {
             Text(
                 stringResource(
                     if (expanded) R.string.detail_collapse else R.string.detail_expand,

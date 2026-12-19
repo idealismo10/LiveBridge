@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 崩溃与中断队列相关的新字符串；不要动主 strings.xml -->
+    <string name="crash_share_title">分享崩溃日志</string>
+</resources>

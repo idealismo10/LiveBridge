@@ -76,7 +76,10 @@ internal object Converter {
                     return fail(SkipReason.NO_HDR, "maxGain=$maxGain 没有可转换的 HDR", checks, t0, tmpDir)
                 }
                 val dec = decoder ?: return fail(SkipReason.UNSUPPORTED, "需要像素解码器", checks, t0, tmpDir)
-                val base = dec.decode(src, GainMap.MAX_EDGE * 2)
+                // 直接按增益图尺寸解码。原来按 4096 解码再缩到 2048：4096×3512×4 ≈ 57 MB，
+                // 两张并发时低内存机有 OOM 风险；按 2048 解码只需约 14 MB。
+                // 整数倍缩小时两种路径等价（2×2 均值），非整数倍也只差在重采样滤波上，增益图看不出区别。
+                val base = dec.decode(src, GainMap.MAX_EDGE)
                     ?: return fail(SkipReason.CORRUPT, "主图解码失败", checks, t0, tmpDir)
                 var mask: RasterImage? = null
                 val tail = VivoTail.parse(src, layout.eoiEnd)

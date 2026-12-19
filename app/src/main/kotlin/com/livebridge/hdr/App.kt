@@ -8,6 +8,8 @@ import android.content.Context
 import android.content.res.Configuration
 import androidx.core.content.getSystemService
 import com.livebridge.hdr.data.HistoryStore
+import com.livebridge.hdr.data.ConsentStore
+import com.livebridge.hdr.data.PermissionPrefs
 import com.livebridge.hdr.data.SettingsStore
 import com.livebridge.hdr.platform.ThumbnailLoader
 
@@ -22,11 +24,17 @@ object AppGraph {
         private set
     lateinit var history: HistoryStore
         private set
+    lateinit var consent: ConsentStore
+        private set
+    lateinit var permissionPrefs: PermissionPrefs
+        private set
 
     fun init(context: Context) {
         appContext = context.applicationContext
         settings = SettingsStore(appContext)
         history = HistoryStore(appContext)
+        consent = ConsentStore(appContext)
+        permissionPrefs = PermissionPrefs(appContext)
     }
 }
 
@@ -34,6 +42,8 @@ class App : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // 崩溃日志：接管默认异常处理器，最前面装好，之后的崩溃都能落盘
+        com.livebridge.hdr.platform.CrashLogger.install(this)
         AppGraph.init(this)
         createNotificationChannel()
         com.livebridge.hdr.platform.AndroidDecodeCheck.install()

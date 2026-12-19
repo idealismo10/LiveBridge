@@ -8,17 +8,22 @@ import com.livebridge.core.ScanItem
 import com.livebridge.hdr.convert.ConvertManager
 import com.livebridge.hdr.data.AppSettings
 import com.livebridge.hdr.data.Direction
+import com.livebridge.hdr.data.GalleryAccess
 import com.livebridge.hdr.data.GalleryItem
 import com.livebridge.hdr.data.HistoryEntry
 import com.livebridge.hdr.data.OutputRef
+import com.livebridge.hdr.data.ScanCache
 import com.livebridge.hdr.data.ScanRepository
 import com.livebridge.hdr.platform.AndroidPixelDecoder
 import com.livebridge.hdr.platform.HdrPreviewLoader
 import com.livebridge.hdr.platform.MediaOutput
 import com.livebridge.hdr.platform.SimulatedHdr
+import com.livebridge.hdr.platform.ThumbnailLoader
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -91,21 +96,23 @@ class MainViewModel {
     private val _detail = MutableStateFlow(DetailState())
     val detail: StateFlow<DetailState> = _detail.asStateFlow()
 
+    private var scanJob: Job? = null
+    /** 扫描进行中又来了新请求（比如用户改了授权范围）：记下来，扫完按新方式再扫一次。 */
+    private var rescanAccess: GalleryAccess? = null
+
     // ---------- 相册 ----------
 
-    init {
-        // 启动即增量扫描：有缓存时只识别新增 / 变化的文件，几乎秒开
-        scan()
-    }
-
-    fun scan() {
-        if (_scanning.value) return
+    fun scan(access: GalleryAccess = GalleryAccess.FULL) {
+        if (_scanning.value) {
+            rescanAccess = access
+            return
+        }
         _scanning.value = true
         _scanError.value = null
         _scanProgress.value = 0 to 0
-        scope.launch {
+        scanJob = scope.launch {
             try {
-                val result = repository.scan { done, total -> _scanProgress.value = done to total }
+                val result = repository.scan(access) { done, total -> _scanProgress.value = done to total }
                 _items.value = result
                 // 扫描后把已经不存在的选择丢掉
                 val keys = result.mapTo(HashSet()) { it.key }
@@ -115,6 +122,10 @@ class MainViewModel {
             } finally {
                 _scanning.value = false
                 _scanProgress.value = null
+                rescanAccess?.let { next ->
+                    rescanAccess = null
+                    scan(next)
+                }
             }
         }
     }
@@ -143,6 +154,31 @@ class MainViewModel {
 
     fun clearSelection() {
         _selected.value = emptySet()
+    }
+
+    // ---------- 合规 ----------
+
+    /** 合规：清除转换记录、扫描缓存、缩略图缓存和转换临时文件；不动用户的照片和已经输出的文件。 */
+    fun clearRecordsAndCache(onDone: () -> Unit = {}) {
+        scope.launch {
+            // 正在扫描就等它取消，别让扫描在删除缓存后把旧数据写回去
+            rescanAccess = null
+            scanJob?.cancelAndJoin()
+            withContext(Dispatchers.IO) {
+                AppGraph.history.clear()
+                ScanCache.clear(appContext)
+                // 未完成的转换任务也是记录的一部分（文件里有源照片路径）
+                ConvertManager.discardInterrupted()
+                // 正在转换时删掉临时目录会破坏正在转的那张，所以只在空闲时清
+                if (!ConvertManager.state.value.running) {
+                    File(appContext.cacheDir, "convert").deleteRecursively()
+                }
+                ThumbnailLoader.clear()
+            }
+            clearSelection()
+            _scanError.value = null
+            onDone()
+        }
     }
 
     // ---------- 转换 ----------

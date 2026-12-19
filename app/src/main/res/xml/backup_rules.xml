@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 及以下的自动备份规则：只备份设置和同意状态；转换记录、崩溃日志含文件路径，不备份。 -->
+<full-backup-content>
+    <include domain="sharedpref" path="." />
+    <exclude domain="file" path="history.json" />
+    <exclude domain="file" path="convert_queue.json" />
+    <exclude domain="file" path="crash" />
+</full-backup-content>

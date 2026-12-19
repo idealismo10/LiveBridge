@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 相册权限说明页 -->
+    <string name="gallery_permission_title">需要相册读取权限</string>
+    <string name="gallery_permission_desc">为了识别相册里的实况照片和 XDR 照片，需要读取相册。照片只在本机处理，不会上传。</string>
+    <string name="gallery_permission_grant">授权</string>
+    <string name="gallery_permission_open_settings">去系统设置开启</string>
+    <string name="gallery_permission_cooldown_hint">你已拒绝授权，48 小时内不会再询问。</string>
+
+    <!-- 图片权限申请前的说明弹窗 -->
+    <string name="gallery_permission_dialog_title">需要相册读取权限</string>
+    <string name="gallery_permission_dialog_desc">为了识别相册里的实况照片和 XDR 照片，需要读取相册。照片只在本机处理，不会上传。</string>
+    <string name="gallery_permission_continue">继续</string>
+
+    <!-- 视频权限说明弹窗 -->
+    <string name="gallery_permission_video_dialog_title">需要视频权限</string>
+    <string name="gallery_permission_video_dialog_desc">实况照片由一张照片和一段视频组成，需要视频权限才能把它们配对起来。</string>
+
+    <!-- 权限提示条 -->
+    <string name="gallery_no_video_hint">没有视频权限，实况照片无法配对</string>
+    <string name="gallery_partial_hint">仅显示你授权的照片</string>
+    <string name="gallery_manage_photos">管理授权的照片</string>
+    <string name="gallery_go_settings">去设置</string>
+
+    <!-- 上次转换被中断 -->
+    <string name="gallery_interrupted">上次转换被中断，还有 %1$d 张没转完</string>
+    <string name="gallery_resume">继续</string>
+    <string name="gallery_discard">放弃</string>
+
+    <!-- 无障碍播报 -->
+    <string name="gallery_selected_state">已选中</string>
+    <string name="gallery_unselected_state">未选中</string>
+    <string name="gallery_long_click_label">选择</string>
+    <string name="gallery_click_select">切换选择</string>
+    <string name="gallery_click_open">打开详情</string>
+</resources>

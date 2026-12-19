@@ -92,11 +92,6 @@
     <string name="settings_advanced_toggle">显示 HDR 标定参数和实验开关</string>
     <string name="settings_advanced_desc">一般不用改。改了会影响 HDR 提亮的幅度和校验强度。</string>
 
-    <!-- 权限 -->
-    <string name="permission_title">需要相册读取权限</string>
-    <string name="permission_desc">为了识别 DCIM/Camera 里的照片和视频，需要读取相册。应用不会上传任何文件。</string>
-    <string name="permission_grant">授予权限</string>
-
     <!-- 详情页 -->
     <string name="detail_title">照片详情</string>
     <string name="detail_loading">正在解析…</string>
