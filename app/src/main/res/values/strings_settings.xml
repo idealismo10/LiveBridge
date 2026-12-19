@@ -33,4 +33,10 @@
     <string name="diagnostic_kind_anr">无响应</string>
     <string name="diagnostic_kind_low_memory">内存不足</string>
     <string name="diagnostic_kind_other">其它</string>
+
+    <!-- 设置页：关于里的代码仓库链接 -->
+    <string name="settings_about_github">GitHub</string>
+    <string name="settings_about_gitee">Gitee</string>
+    <string name="settings_about_github_url">https://github.com/idealismo10/LiveBridge</string>
+    <string name="settings_about_gitee_url">https://gitee.com/idealismo10/LiveBridge</string>
 </resources>
