@@ -1,18 +1,13 @@
 package com.livebridge.hdr
 
 import android.graphics.Bitmap
-import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import com.livebridge.core.AssetReport
-import com.livebridge.core.CheckResult
-import com.livebridge.core.ConvertOptions
-import com.livebridge.core.ConvertResult
 import com.livebridge.core.Flavor
-import com.livebridge.core.LiveBridge
 import com.livebridge.core.ScanItem
-import com.livebridge.core.Stage
-import com.livebridge.core.Target
+import com.livebridge.hdr.convert.ConvertManager
 import com.livebridge.hdr.data.AppSettings
+import com.livebridge.hdr.data.Direction
 import com.livebridge.hdr.data.GalleryItem
 import com.livebridge.hdr.data.HistoryEntry
 import com.livebridge.hdr.data.OutputRef
@@ -28,64 +23,24 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.util.UUID
 
-/** 相册页顶部的筛选。 */
+/** 相册页顶部的筛选。「可转」跟着转换方向走。 */
 enum class GalleryFilter(@param:StringRes val labelRes: Int) {
     ALL(R.string.filter_all),
     CONVERTIBLE(R.string.filter_convertible),
     LIVE(R.string.filter_live),
     HDR(R.string.filter_hdr),
-    SKIPPED(R.string.filter_skipped),
     ;
 
-    fun matches(item: GalleryItem): Boolean {
-        val scan = item.item
-        return when (this) {
-            ALL -> true
-            CONVERTIBLE -> scan.canConvert
-            LIVE -> scan.flavor.hasMotion
-            HDR -> scan.flavor.hasHdr
-            SKIPPED -> scan.skip != null
-        }
+    fun matches(item: GalleryItem, settings: AppSettings): Boolean = when (this) {
+        ALL -> true
+        CONVERTIBLE -> settings.targetFor(item.item) != null
+        LIVE -> item.item.flavor.hasMotion
+        HDR -> item.item.flavor.hasHdr
     }
-}
-
-/** 底部导航的四个目的地。 */
-enum class Tab(@param:StringRes val labelRes: Int, @param:DrawableRes val iconRes: Int) {
-    GALLERY(R.string.tab_gallery, R.drawable.ic_gallery),
-    TASKS(R.string.tab_tasks, R.drawable.ic_tasks),
-    HISTORY(R.string.tab_history, R.drawable.ic_history),
-    SETTINGS(R.string.tab_settings, R.drawable.ic_settings),
-}
-
-/** 详情页单张转换的结果（给结果对话框用）。 */
-data class ConversionOutcome(
-    val ok: Boolean,
-    val message: String,
-    val checks: List<CheckResult> = emptyList(),
-    val outputs: List<java.io.File> = emptyList(),
-)
-
-/** 任务页的一张卡片。 */
-data class ConvertTask(
-    val id: String,
-    val item: ScanItem,
-    val target: Target,
-    val stage: Stage? = null,
-    val progress: Float = 0f,
-    val running: Boolean = true,
-    val result: ConvertResult? = null,
-    val error: String? = null,
-) {
-    val finished: Boolean get() = !running
-    val failed: Boolean get() = error != null || result?.ok == false
 }
 
 /** 详情页状态。位图只在这个 StateFlow 里活，离开页面就释放。 */
@@ -97,15 +52,13 @@ data class DetailState(
     val sdr: Bitmap? = null,
     val simulated: SimulatedHdr? = null,
     val previewError: String? = null,
-    val converting: Boolean = false,
-    val result: ConvertResult? = null,
 ) {
     val scanItem: ScanItem? get() = item?.item
 }
 
 /**
  * 进程内唯一的界面状态持有者。IO 全部切到 [Dispatchers.IO]，
- * 对外只暴露不可变数据类 + [StateFlow]。
+ * 对外只暴露不可变数据类 + [StateFlow]。转换不在这里跑，交给 [ConvertManager]。
  */
 class MainViewModel {
 
@@ -134,9 +87,6 @@ class MainViewModel {
 
     private val _selected = MutableStateFlow<Set<String>>(emptySet())
     val selected: StateFlow<Set<String>> = _selected.asStateFlow()
-
-    private val _tasks = MutableStateFlow<List<ConvertTask>>(emptyList())
-    val tasks: StateFlow<List<ConvertTask>> = _tasks.asStateFlow()
 
     private val _detail = MutableStateFlow(DetailState())
     val detail: StateFlow<DetailState> = _detail.asStateFlow()
@@ -173,6 +123,16 @@ class MainViewModel {
         _filter.value = filter
     }
 
+    /** 切换转换方向：常驻开关，选中状态清掉（免得按旧方向选的照片被误转）。 */
+    fun setDirection(direction: Direction) {
+        if (settings.value.direction == direction) return
+        updateSettings { it.copy(direction = direction) }
+        clearSelection()
+        if (_filter.value == GalleryFilter.HDR && direction == Direction.STANDARD_TO_VIVO) {
+            _filter.value = GalleryFilter.ALL
+        }
+    }
+
     fun toggleSelection(key: String) {
         _selected.update { if (key in it) it - key else it + key }
     }
@@ -185,100 +145,12 @@ class MainViewModel {
         _selected.value = emptySet()
     }
 
-    /** 可转换的筛选结果。 */
-    fun convertible(items: List<GalleryItem>): List<GalleryItem> = items.filter { it.item.canConvert }
-
     // ---------- 转换 ----------
 
-    /**
-     * 批量转换：并发 2，输出发布到 MediaStore，再写历史。
-     * 状态通过 [tasks] 暴露给任务页。
-     */
-    fun startConversion(items: List<ScanItem>, target: Target) {
-        val convertible = items.filter { it.canConvert }
-        if (convertible.isEmpty()) return
-        val options = settings.value.toConvertOptions(target)
-        val batch = convertible.map {
-            ConvertTask(id = UUID.randomUUID().toString(), item = it, target = target)
-        }
-        _tasks.update { it + batch }
-        scope.launch {
-            val semaphore = Semaphore(2)
-            batch.map { task ->
-                launch { semaphore.withPermit { runTask(task, options) } }
-            }.joinAll()
-        }
-    }
-
-    fun retryTask(id: String) {
-        val task = _tasks.value.firstOrNull { it.id == id } ?: return
-        if (task.running) return
-        markTask(id) { it.copy(running = true, stage = null, progress = 0f, error = null, result = null) }
-        val options = settings.value.toConvertOptions(task.target)
-        scope.launch { runTask(task.copy(running = true, stage = null, progress = 0f, error = null, result = null), options) }
-    }
-
-    private fun markTask(id: String, transform: (ConvertTask) -> ConvertTask) {
-        _tasks.update { list -> list.map { if (it.id == id) transform(it) else it } }
-    }
-
-    private suspend fun runTask(task: ConvertTask, options: ConvertOptions) {
-        markTask(task.id) { it.copy(running = true, stage = Stage.PROBE, progress = 0f, error = null) }
-        val outDir = File(appContext.cacheDir, "convert/${task.id}")
-        try {
-            val result = withContext(Dispatchers.IO) {
-                outDir.mkdirs()
-                LiveBridge.convert(task.item, outDir, options, AndroidPixelDecoder()) { stage, progress ->
-                    markTask(task.id) { it.copy(stage = stage, progress = progress.coerceIn(0f, 1f)) }
-                }
-            }
-            val outputs = if (result.ok) publish(result) else emptyList()
-            if (result.ok) appendHistory(task.item, task.target, result, outputs)
-            markTask(task.id) {
-                it.copy(
-                    running = false,
-                    stage = if (result.ok) Stage.DONE else Stage.VERIFY,
-                    progress = 1f,
-                    result = if (result.ok) result.copy(outputs = outputs.map { o -> File(o.path) }) else result,
-                    error = if (result.ok) null else result.message,
-                )
-            }
-        } catch (t: Throwable) {
-            markTask(task.id) {
-                it.copy(running = false, progress = 1f, error = t.message ?: t.toString())
-            }
-        } finally {
-            withContext(Dispatchers.IO) { outDir.deleteRecursively() }
-        }
-    }
-
-    private suspend fun publish(result: ConvertResult): List<OutputRef> = withContext(Dispatchers.IO) {
-        val dir = settings.value.outputDir
-        result.outputs.map { mediaOutput.publish(it, dir) }
-    }
-
-    private suspend fun appendHistory(
-        item: ScanItem,
-        target: Target,
-        result: ConvertResult,
-        outputs: List<OutputRef>,
-    ) {
-        AppGraph.history.append(
-            HistoryEntry(
-                id = UUID.randomUUID().toString(),
-                timeMs = System.currentTimeMillis(),
-                sourceName = item.name,
-                sourcePath = item.file.absolutePath,
-                sourceVideoName = item.video?.name,
-                flavor = item.flavor,
-                target = target,
-                outputs = outputs,
-                checks = result.checks,
-                message = result.message,
-                elapsedMs = result.elapsedMs,
-                gainStats = result.gainStats,
-            ),
-        )
+    /** 按当前方向转换这些照片；每张照片的目标格式由方向和它的形态决定。 */
+    fun convert(items: List<ScanItem>) {
+        val current = settings.value
+        ConvertManager.start(items) { current.targetFor(it) }
     }
 
     // ---------- 详情 ----------
@@ -289,7 +161,7 @@ class MainViewModel {
         _detail.value = DetailState(item = item, loading = true)
         scope.launch {
             val report = withContext(Dispatchers.IO) {
-                runCatching { LiveBridge.probe(item.item.file, item.item.video) }.getOrNull()
+                runCatching { com.livebridge.core.LiveBridge.probe(item.item.file, item.item.video) }.getOrNull()
             }
             if (report == null) {
                 _detail.update { it.copy(loading = false, error = "无法解析这个文件") }
@@ -321,44 +193,6 @@ class MainViewModel {
 
     fun closeDetail() {
         _detail.value = DetailState()
-    }
-
-    fun dismissDetailResult() {
-        _detail.update { it.copy(result = null) }
-    }
-
-    /** 详情页底部操作：转换这一张，结果留在对话框里。 */
-    fun convertDetail(target: Target) {
-        val state = _detail.value
-        val item = state.scanItem ?: return
-        if (state.converting) return
-        _detail.update { it.copy(converting = true, result = null) }
-        val options = settings.value.toConvertOptions(target)
-        scope.launch {
-            val outDir = File(appContext.cacheDir, "detail/${UUID.randomUUID()}")
-            val result = try {
-                withContext(Dispatchers.IO) {
-                    outDir.mkdirs()
-                    LiveBridge.convert(item, outDir, options, AndroidPixelDecoder())
-                }
-            } catch (t: Throwable) {
-                ConvertResult(
-                    ok = false,
-                    outputs = emptyList(),
-                    checks = emptyList(),
-                    skip = null,
-                    message = t.message ?: t.toString(),
-                    elapsedMs = 0L,
-                    gainStats = null,
-                )
-            }
-            if (result.ok) {
-                val outputs = runCatching { publish(result) }.getOrDefault(emptyList())
-                if (outputs.isNotEmpty()) appendHistory(item, target, result, outputs)
-            }
-            withContext(Dispatchers.IO) { outDir.deleteRecursively() }
-            _detail.update { it.copy(converting = false, result = result) }
-        }
     }
 
     // ---------- 记录 ----------

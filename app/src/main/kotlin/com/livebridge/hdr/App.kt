@@ -39,6 +39,8 @@ class App : Application() {
         com.livebridge.hdr.platform.AndroidDecodeCheck.install()
         // 增益图编码：core 的 ImageIO 兜底在手机上不存在，必须注入 Bitmap.compress 实现
         com.livebridge.hdr.platform.AndroidGrayJpeg.install()
+        // 转换队列：进程内单例，由前台服务托着在后台跑
+        com.livebridge.hdr.convert.ConvertManager.init(this)
         // 转换时内存吃紧，系统回调一到就把缩略图缓存清掉
         registerComponentCallbacks(object : ComponentCallbacks2 {
             override fun onTrimMemory(level: Int) {
@@ -63,9 +65,19 @@ class App : Application() {
             setShowBadge(false)
         }
         manager.createNotificationChannel(channel)
+        val done = NotificationChannel(
+            CHANNEL_DONE,
+            getString(R.string.channel_done_name),
+            NotificationManager.IMPORTANCE_DEFAULT,
+        ).apply {
+            description = getString(R.string.channel_done_desc)
+            setShowBadge(true)
+        }
+        manager.createNotificationChannel(done)
     }
 
     companion object {
         const val CHANNEL_CONVERT = "convert"
+        const val CHANNEL_DONE = "convert_done"
     }
 }

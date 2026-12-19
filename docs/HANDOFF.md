@@ -1,7 +1,7 @@
 # LiveBridge 交接文档
 
 > 2026-12-13 · vivo X100s Pro 上开发（无电脑，proot Ubuntu 本机编译）
-> 2026-12-19 更新：修掉增益图编码、HDR 预览、水印提亮、扫描性能、相册页两处逻辑（见 §5）。
+> 2026-12-20 更新：界面重写完成，v0.1 可用。下一版的需求见 `docs/NEXT_VERSION.md`。
 > 一句话：把 vivo 老机型的实况照片和 XDR 照片转成国际标准格式（Motion Photo / Ultra HDR），让别的手机也能看。
 
 ## 1. 项目在哪
@@ -9,23 +9,26 @@
 | 路径 | 内容 |
 |---|---|
 | `/root/workspace/LiveBridge/` | 工程（AGP 9.5.3 / Gradle 9.9.4 / Kotlin 2.5.0 / Compose BOM 2026.12.00 / material3 1.5.0 / compileSdk 37.2 / minSdk 29 / targetSdk 36） |
-| `core/` | 纯 Kotlin 核心库：解析、转换、校验、增益图合成（18 个 JUnit 测试全过） |
+| `core/` | 纯 Kotlin 核心库：解析、转换、校验、增益图合成（19 个 JUnit 测试全过） |
 | `app/` | Android 界面（Compose + M3 Expressive）+ 平台适配器 |
 | `docs/FINDINGS.md` | 实测字节级结构（vivo 尾块、标准格式参考、配对规则）——**先读这个** |
 | `docs/HDR_CALIBRATION.md` | HDR 标定：`G = 1 + maxGain × 蒙版值`，阈值 `maxGain > 0` |
-| `docs/UI_NOTES.md` | UI 重写需求（用户口述的痛点）——重写界面前先读 |
+| `docs/UI_NOTES.md` | v0.1 界面重写的需求和完成情况 |
+| `docs/NEXT_VERSION.md` | **下一版要做的事**：局域网互传、金标联盟合规、联盟公告、Android 新特性 |
 | `tools/g.sh` | **唯一构建入口**（文件锁串行，手机内存只够一个 Gradle） |
 | `tools/wrap-buildtools.sh` | 给 x86_64 的 aapt2/zipalign 套 qemu（手机是 arm64） |
 | `env.sh` | JAVA_HOME / ANDROID_HOME / Gradle 路径 |
 | `tools/calib/*.py` | 标定脚本（scan / pick / fit / meta） |
-| `/root/workspace/tmp/` | 分析脚本和中间产物（analyze.py、vivoparse.py、calib/、bench/ 等） |
+| `/root/workspace/tmp/` | 分析脚本和中间产物（analyze.py、vivoparse.py、calib/、bench/ 等；**不进 git**） |
 | 测试样本 | `core/src/test/resources/samples/`（10 个真机样本 + MANIFEST.json） |
+
+代码在 GitHub（`idealismo10/LiveBridge`）和 Gitee 同步。
 
 ## 2. 构建与安装
 
 ```bash
 cd /root/workspace/LiveBridge
-tools/g.sh :core:test              # 18 个测试，约 15 秒
+tools/g.sh :core:test              # 19 个测试，约 15 秒
 tools/g.sh :app:assembleDebug      # 出 APK，约 20–60 秒
 cp app/build/outputs/apk/debug/app-debug.apk /sdcard/Download/DSH-Go/LiveBridge-debug.apk
 ```
@@ -35,7 +38,10 @@ cp app/build/outputs/apk/debug/app-debug.apk /sdcard/Download/DSH-Go/LiveBridge-
 cp /sdcard/Download/DSH-Go/LiveBridge-debug.apk /data/local/tmp/lb.apk && pm install -r /data/local/tmp/lb.apk
 am start -n com.livebridge.hdr/.MainActivity
 ```
-`pm install` 有时长达 40 秒以上，一条命令里别在它后面接别的步骤，分成两条。
+`pm install` 经常超过 60 秒（工具单条命令的上限）。用后台方式跑，再查 `dumpsys package com.livebridge.hdr | grep lastUpdateTime` 确认：
+```
+setsid nohup sh -c 'pm install -r /data/local/tmp/lb.apk > /data/local/tmp/install.log 2>&1; touch /data/local/tmp/install.done' > /dev/null 2>&1 &
+```
 
 工具链注意事项：
 - AGP 9 内置 Kotlin 支持，**不要**应用 `kotlin("android")` 插件。
@@ -56,6 +62,7 @@ am start -n com.livebridge.hdr/.MainActivity
 - OPPO 的视频段在 moov 后有 14723 字节私有尾巴，不是合法 box；`Mp4.walk` 遇到非法 box 会扫剩余区域找末尾的 uuid。
 - **轻量扫描**（`LiveBridge.scanItem`，App 相册用）只读文件头尾：尾部 64 KB 窗口拿 JSON 和 streaminfo，再按 streaminfo 里的字节数到「streaminfo 起点 − d」附近找蒙版标记（每条只读 2.5 KB）。
   全目录 1309 张与完整解析逐项比对：1308 张一致。已知盲区 1 张（`IMG_20260114_121403_edit_12800.jpg`，6 MB 蒙版、没有任何 streaminfo 条目对得上、没有 maxGain）。
+- **目标格式由方向和形态决定**（`ScanItem.forwardTarget(hasHdr)` / `reverseTarget()`）：实况要有配对视频才转实况；反向只有带视频的标准格式能拆回双文件；HDR 只能单向。
 
 ## 4. 转换能力
 
@@ -64,43 +71,49 @@ am start -n com.livebridge.hdr/.MainActivity
 | vivo 双文件 → Motion Photo | `Target.MOTION_PHOTO` | ✅ 测试通过 |
 | vivo XDR → Ultra HDR | `Target.ULTRA_HDR` | ✅ 测试通过，真机转出成功 |
 | vivo 实况+XDR → Ultra HDR 实况 | `Target.ULTRA_HDR_MOTION` | ✅ 测试通过 |
-| Motion Photo → vivo 双文件 | `Target.VIVO_PAIR` | ✅ 测试通过（实验：相册识别待真机验证） |
+| Motion Photo → vivo 双文件 | `Target.VIVO_PAIR` | ✅ 测试通过，真机转出成功（相册识别待用户确认） |
 
 HDR 只单向（vivo → 标准），这是用户要求。
 
-## 5. 当前状态与已知问题
+## 5. 当前状态（v0.1）
 
 **已完成**
 - core 全部功能 + 四关校验（结构 / 解码 / 回退一致 / 回归）
-- app 五个页面骨架（相册 / 任务 / 记录 / 设置 / 详情），M3 Expressive 主题、动态取色、edge-to-edge
-- 增量扫描缓存（`ScanCache`，按路径+大小+修改时间），启动自动扫描
-- Android 端解码校验注入（`AndroidDecodeCheck`）
-- Android 端增益图编码注入（`AndroidGrayJpeg`，`Bitmap.compress`；灰度用 R=G=B 的 ARGB 位图承载）
-- 真实 HDR 预览：窗口按需切 `ActivityInfo.COLOR_MODE_HDR`，可变位图挂 `Gainmap`，用 ImageView 显示
+- Android 端注入：解码校验（`AndroidDecodeCheck`）、增益图编码（`AndroidGrayJpeg`，`Bitmap.compress`）
+- 真实 HDR 预览：窗口按需切 `ActivityInfo.COLOR_MODE_HDR`，可变位图挂 `Gainmap`，用 ImageView 显示（用户已确认有效果）
 - 首次全量扫描 4.5 分钟 → 约 13 秒（轻量探测 + 6 线程）
+- 界面重写（2026-12-20）：
+  - 相册页顶部常驻**方向开关**「vivo → 公版 ｜ 公版 → vivo」，记住上次的选择；目标格式自动决定，不再有下拉菜单
+  - 筛选「全部 / 可转 / 实况 / HDR」跟着方向变（反向时没有 HDR）
+  - 长按多选，底部一条「已选 N 张 · 可转 M 张　全选 / 取消 / 转换 M 张」；没选照片时没有转换按钮
+  - 转换在**前台服务**里跑（`ConvertManager` + `ConvertService`），并发 2；相册页顶部有进度条和「停止」，转完发通知
+  - 详情页只留预览（SDR / HDR）、「这是什么 / 当前方向 / 会转成」、转换按钮和结果；技术参数折叠在「详细信息」
+  - 三个页签：相册 / 记录 / 设置；设置页的 HDR 标定参数和实验开关收在「高级」里
 
 **2026-12-19 修掉的 bug**
-- **App 内合成增益图失败**：core 的 `GrayJpeg.encode` 没有注入时走 JVM ImageIO，手机上没有 → 加 `AndroidGrayJpeg` 并在 `App.onCreate` 注入；ImageIO 兜底拆成独立类 `JvmGrayJpeg`，Android 上不加载。
-  真机验证：`IMG_20250721_194317.jpg` → Ultra HDR 成功，四关全过；手机编出的增益图与 ImageIO 参考逐像素比对，平均差 0.001、最大差 8。
-- **应用内 HDR 预览没有效果**：两个原因——窗口没设 HDR 色彩模式；`setGainmap` 要求位图可变，原来的 `copy(config, false)` 抛异常被 `runCatching` 吞掉，悄悄退回 8 位模拟。
-- **水印被 HDR 提亮**：见 §3 的蒙版 = 0 规则。
-- **首次扫描 4.5 分钟**：App 的增量扫描用了整文件读取的完整解析（不是文档原来说的 `Probe.quick` 的 `claimsStandard` 分支）。改用 `LiveBridge.scanItem` + 并行。
-- **相册页**：「已是标准格式」的照片不再降透明度、不再挂跳过横幅；没选照片时不再显示「转换 N 张」（原来点一下会把当前筛选下 947 张全转了）。
+- App 内合成增益图失败（手机上没有 ImageIO）→ 注入 `Bitmap.compress` 实现；真机验证转出成功，增益图与 ImageIO 参考逐像素比对平均差 0.001。
+- 应用内 HDR 预览没有效果 → 窗口没设 HDR 色彩模式；`setGainmap` 要求位图可变，原来的 `copy(config, false)` 抛异常被吞掉。
+- 水印被 HDR 提亮 → 见 §3 的蒙版 = 0 规则。
+- 首次扫描 4.5 分钟 → App 的增量扫描用了整文件读取的完整解析。改用 `LiveBridge.scanItem` + 并行。
+- 「已是标准格式」的照片被降透明度、没选照片时显示「转换 N 张」→ 已改。
 
-**待办（按优先级）**
-1. **UI 整体重写**（用户明确要求）：考虑用户痛点重新设计，需求见 `docs/UI_NOTES.md`（转换方向要常驻开关等）。动手前先问用户几个使用上的问题。
-2. **用户还没确认 HDR 预览是否真的有效果**（`dumpsys` 已确认窗口是 `COLOR_MODE_HDR`、页面显示「真实 HDR」，但截图看不出 HDR，需要用户肉眼确认）。
-3. **之前转出的文件建议重转**：它们用的是旧的增益逻辑（亮区被多提亮）。
-4. 任务页 / 记录页 / 设置页没做过真机验证。
-5. 高 maxGain 样本的 XDR 开/关截屏标定没做完（`tools/calib/pick.py` 已选出候选）。
-6. vivo 相册显示 maxGain=4.49、4096×3512 的夜景时有肉眼可见的条纹——**这是 vivo 相册自己的 bug**，照片数据正常（已验证），转成标准格式后在别的手机上不会有。
-7. 增益图是 3 通道（R=G=B）而不是参考样本那样的单通道。Android 文档明确允许彩色增益图；真机相册能正常打开，但严格的解码器没验证过。
+**真机验证情况**
+- 我验证过：方向开关可用、重启后记住；多选底栏；反向转换 1 张成功，输出在 `Pictures/LiveBridge`（JPG + MP4）。
+- 用户自己测过正向批量、详情页、记录页、设置页，反馈「差不多没有问题」。
+- 没验证到：完成通知的实际展示（只确认了通知渠道和权限已授予）；整册批量；「停止」；详情页的「打开」按钮。
+- 之前转出的文件建议重转：它们用的是旧的增益逻辑（亮区被多提亮）。
+
+**待办**
+1. 下一版需求全部在 `docs/NEXT_VERSION.md`：局域网互传（LocalSend 兼容）、金标联盟合规、联盟两篇公告（导航条适配有时限）、Android 新特性。
+2. 高 maxGain 样本的 XDR 开/关截屏标定没做完（`tools/calib/pick.py` 已选出候选）。
+3. vivo 相册显示 maxGain=4.49、4096×3512 的夜景时有肉眼可见的条纹——**这是 vivo 相册自己的 bug**，照片数据正常（已验证）。
+4. 增益图是 3 通道（R=G=B）而不是参考样本那样的单通道。Android 文档明确允许彩色增益图；真机相册能正常打开，但严格的解码器没验证过。
 
 ## 6. 手机操控注意事项
 
-- DSH App 一轮结束会自动切回前台，`android_shell` 命令之间会丢焦点；要截 App 的屏，把「打开 → 等待 → 截屏」塞进同一条命令。
-- 驱动 App 界面用 `mcp__phone__run`（`open` app → `wait` → `tap` 文字 → `read`），比 `input tap` 坐标稳。
-- shell 命令里用 `&` 放后台的任务会在命令结束时被清掉；计时循环要放在一条命令的前台（单条上限 60 秒）。
+- DSH 的「防拉起服务」和「正在看屏幕」悬浮球会把 DSH 切回前台、吃掉 `input tap`。驱动 App 界面前先让用户关掉，或者请用户自己点。
+- `mcp__phone__run` 有时报「当前应用隐藏了无障碍内容」，这时改用 `android_shell` 的 `am start` + `input tap` 坐标 + `screencap`。
 - `uiautomator` 和 `app_process` 在这个 shell 里不可用（缺 `BOOTCLASSPATH`，直接 abort）；`content query --where` 也会 abort。
+- shell 命令里用 `&` 放后台的任务会在命令结束时被清掉；要跨命令存活就加 `setsid nohup`。
 - 系统权限弹窗 / 支付 / 密码框用 `handoff`。
-- 用户已授权：直接操作手机（只读照片）、Android Shell（Shizuku）。用户可能同时在用手机，界面状态会被打断，重要操作前先说明。
+- 用户已授权：直接操作手机（只读照片）、Android Shell（Shizuku）。用户可能同时在用手机，重要操作前先说明。

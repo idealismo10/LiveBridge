@@ -21,19 +21,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import com.livebridge.hdr.MainViewModel
 import com.livebridge.hdr.R
 import com.livebridge.hdr.ui.detail.DetailScreen
 import com.livebridge.hdr.ui.gallery.GalleryScreen
 import com.livebridge.hdr.ui.history.HistoryScreen
 import com.livebridge.hdr.ui.settings.SettingsScreen
-import com.livebridge.hdr.ui.tasks.TasksScreen
 
-/** 底部/侧边导航的四个主页面。 */
+/** 底部/侧边导航的三个主页面。 */
 enum class AppTab(@StringRes val labelRes: Int, @DrawableRes val iconRes: Int) {
     GALLERY(R.string.nav_gallery, R.drawable.ic_gallery),
-    TASKS(R.string.nav_tasks, R.drawable.ic_tasks),
     HISTORY(R.string.nav_history, R.drawable.ic_history),
     SETTINGS(R.string.nav_settings, R.drawable.ic_settings),
 }
@@ -63,7 +60,7 @@ fun AppNavHost() {
                         selected = currentTab == tab,
                         onClick = { tabName = tab.name },
                         icon = { Icon(painterResource(tab.iconRes), contentDescription = null) },
-                        label = { Text(stringResource(tab.labelRes)) },
+                        label = { Text(androidx.compose.ui.res.stringResource(tab.labelRes)) },
                     )
                 }
             },
@@ -72,10 +69,8 @@ fun AppNavHost() {
                 AppTab.GALLERY -> GalleryScreen(
                     viewModel = viewModel,
                     onOpenDetail = { detailKey = it.key },
-                    onOpenTasks = { tabName = AppTab.TASKS.name },
                 )
 
-                AppTab.TASKS -> TasksScreen(viewModel)
                 AppTab.HISTORY -> HistoryScreen(viewModel)
                 AppTab.SETTINGS -> SettingsScreen(viewModel)
             }

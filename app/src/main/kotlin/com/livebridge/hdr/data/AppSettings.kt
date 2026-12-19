@@ -3,6 +3,7 @@ package com.livebridge.hdr.data
 import android.content.Context
 import com.livebridge.core.ConvertOptions
 import com.livebridge.core.HdrParams
+import com.livebridge.core.ScanItem
 import com.livebridge.core.Target
 import com.livebridge.core.VerifyLevel
 import kotlinx.coroutines.CoroutineScope
@@ -13,8 +14,16 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
+/** 转换方向：相册页顶部的常驻开关，记住上次的选择。 */
+enum class Direction(val label: String) {
+    VIVO_TO_STANDARD("vivo → 公版"),
+    STANDARD_TO_VIVO("公版 → vivo"),
+}
+
 /** 用户可调的转换参数。HDR 强度部分对应 core 的 [HdrParams]。 */
 data class AppSettings(
+    /** 转换方向 */
+    val direction: Direction = Direction.VIVO_TO_STANDARD,
     /** maxGain 低于此值的照片不算 HDR。标定结论：maxGain 是「额外增益」，>0 就有 HDR 效果 */
     val minMaxGain: Float = 0.05f,
     /** HDR 强度：maxGain 的整体缩放 */
@@ -53,6 +62,15 @@ data class AppSettings(
         keepVendorXmp = keepVendorXmp,
     )
 
+    /** 这张照片的 HDR 增益够不够写增益图（与 core 的判定阈值一致）。 */
+    fun hasHdr(item: ScanItem): Boolean = (item.maxGain ?: 0f) >= HdrParams().minMaxGain
+
+    /** 当前方向下这张照片转成什么；转不了返回 null。 */
+    fun targetFor(item: ScanItem): Target? = when (direction) {
+        Direction.VIVO_TO_STANDARD -> if (item.canConvert) item.forwardTarget(hasHdr(item)) else null
+        Direction.STANDARD_TO_VIVO -> if (item.skip != com.livebridge.core.SkipReason.CORRUPT) item.reverseTarget() else null
+    }
+
     companion object {
         const val DEFAULT_OUTPUT_DIR = "DCIM/LiveBridge"
         val OUTPUT_DIR_CHOICES = listOf("DCIM/LiveBridge", "Pictures/LiveBridge", "DCIM/Camera")
@@ -85,6 +103,9 @@ class SettingsStore(context: Context) {
         val p = prefs()
         val d = AppSettings()
         return AppSettings(
+            direction = p.getString(KEY_DIRECTION, null)?.let { name ->
+                runCatching { Direction.valueOf(name) }.getOrNull()
+            } ?: d.direction,
             minMaxGain = p.getFloat(KEY_MIN_MAX_GAIN, d.minMaxGain),
             gainScale = p.getFloat(KEY_GAIN_SCALE, d.gainScale),
             maxLog2 = p.getFloat(KEY_MAX_LOG2, d.maxLog2),
@@ -103,6 +124,7 @@ class SettingsStore(context: Context) {
 
     private fun persist(s: AppSettings) {
         prefs().edit()
+            .putString(KEY_DIRECTION, s.direction.name)
             .putFloat(KEY_MIN_MAX_GAIN, s.minMaxGain)
             .putFloat(KEY_GAIN_SCALE, s.gainScale)
             .putFloat(KEY_MAX_LOG2, s.maxLog2)
@@ -119,6 +141,7 @@ class SettingsStore(context: Context) {
 
     private companion object {
         const val PREFS = "livebridge_settings"
+        const val KEY_DIRECTION = "direction"
         const val KEY_MIN_MAX_GAIN = "min_max_gain"
         const val KEY_GAIN_SCALE = "gain_scale"
         const val KEY_MAX_LOG2 = "max_log2"

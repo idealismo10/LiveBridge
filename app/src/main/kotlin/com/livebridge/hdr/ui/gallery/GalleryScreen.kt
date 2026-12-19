@@ -29,34 +29,29 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.SplitButtonDefaults
-import androidx.compose.material3.SplitButtonLayout
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -68,23 +63,25 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import com.livebridge.core.SkipReason
-import com.livebridge.core.Target
 import com.livebridge.hdr.GalleryFilter
 import com.livebridge.hdr.MainViewModel
 import com.livebridge.hdr.R
+import com.livebridge.hdr.convert.ConvertManager
+import com.livebridge.hdr.convert.QueueState
+import com.livebridge.hdr.data.Direction
 import com.livebridge.hdr.data.GalleryItem
 import com.livebridge.hdr.platform.ThumbnailLoader
 import com.livebridge.hdr.ui.theme.expressiveBlobShape
 
-/** 相册页：扫描 → 筛选 → 多选 → 转换。 */
+/**
+ * 相册页：扫描 → 选方向 → 筛选 → 多选 → 转换。
+ *
+ * 转换方向是顶部的常驻开关，记住上次的选择；每张照片转成什么由方向和它的形态决定，
+ * 不用再手选目标格式。没选照片时底部没有转换按钮——整册批量是「筛可转 → 全选 → 转换」。
+ */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun GalleryScreen(
-    viewModel: MainViewModel,
-    onOpenDetail: (GalleryItem) -> Unit,
-    onOpenTasks: () -> Unit,
-) {
+fun GalleryScreen(viewModel: MainViewModel, onOpenDetail: (GalleryItem) -> Unit) {
     val context = LocalContext.current
     val items by viewModel.items.collectAsState()
     val scanning by viewModel.scanning.collectAsState()
@@ -92,11 +89,15 @@ fun GalleryScreen(
     val error by viewModel.scanError.collectAsState()
     val filter by viewModel.filter.collectAsState()
     val selected by viewModel.selected.collectAsState()
+    val settings by viewModel.settings.collectAsState()
+    val queue by ConvertManager.state.collectAsState()
+    val direction = settings.direction
 
     var granted by remember { mutableStateOf(hasGalleryPermission(context)) }
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) { granted = hasGalleryPermission(context) }
+    val notificationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     LaunchedEffect(granted) {
         if (granted) viewModel.scan()
@@ -107,30 +108,34 @@ fun GalleryScreen(
         return
     }
 
-    val visible = remember(items, filter) { items.filter { filter.matches(it) } }
+    val visible = remember(items, filter, direction) { items.filter { filter.matches(it, settings) } }
     val selectedItems = remember(items, selected) { items.filter { it.key in selected } }
-    val selectedConvertible = remember(selectedItems) { selectedItems.filter { it.item.canConvert } }
-    var targetName by rememberSaveable { mutableStateOf(Target.MOTION_PHOTO.name) }
-    val target = remember(targetName) { runCatching { Target.valueOf(targetName) }.getOrDefault(Target.MOTION_PHOTO) }
+    val selectedConvertible = remember(selectedItems, direction) {
+        selectedItems.filter { settings.targetFor(it.item) != null }
+    }
+    val convertibleTotal = remember(items, direction) { items.count { settings.targetFor(it.item) != null } }
 
-    val convertNow = {
-        val source = selectedConvertible
-        if (source.isNotEmpty()) {
-            viewModel.startConversion(source.map { it.item }, target)
-            viewModel.clearSelection()
-            onOpenTasks()
+    val startConvert = {
+        // 转换在后台跑，结果靠通知告知；没有通知权限就顺手申请一下（不给也不影响转换）
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
+        viewModel.convert(selectedConvertible.map { it.item })
+        viewModel.clearSelection()
     }
 
     Scaffold(
         bottomBar = {
-            if (selectedConvertible.isNotEmpty()) {
-                ConvertBar(
-                    count = selectedConvertible.size,
-                    enabled = true,
-                    target = target,
-                    onTargetChange = { targetName = it.name },
-                    onConvert = { convertNow() },
+            if (selected.isNotEmpty()) {
+                SelectionBar(
+                    selectedCount = selected.size,
+                    convertibleCount = selectedConvertible.size,
+                    onSelectAll = { viewModel.selectAll(visible) },
+                    onClear = viewModel::clearSelection,
+                    onConvert = startConvert,
                 )
             }
         },
@@ -141,15 +146,20 @@ fun GalleryScreen(
                 .fillMaxSize(),
         ) {
             GalleryHeader(
-                title = stringResource(R.string.gallery_title),
-                status = statusText(scanning, items.size, items.count { it.item.canConvert }, progress),
+                status = statusText(scanning, items.size, convertibleTotal, progress),
                 scanning = scanning,
                 onScan = viewModel::scan,
             )
+            DirectionSwitch(direction = direction, onChange = viewModel::setDirection)
+            FilterRow(current = filter, direction = direction, onSelect = viewModel::setFilter)
             if (error != null) {
                 ErrorBanner(message = stringResource(R.string.gallery_error, error.orEmpty()))
             }
-            FilterRow(current = filter, onSelect = viewModel::setFilter)
+            if (queue.running) {
+                QueueStrip(queue = queue, onStop = ConvertManager::stop)
+            } else if (queue.total > 0) {
+                LastRunStrip(queue = queue, onDismiss = ConvertManager::clearFinished)
+            }
             Box(
                 Modifier
                     .weight(1f)
@@ -195,18 +205,6 @@ fun GalleryScreen(
                         onLongClick = { item -> viewModel.toggleSelection(item.key) },
                     )
                 }
-
-                if (selected.isNotEmpty()) {
-                    SelectionToolbar(
-                        selectedCount = selectedConvertible.size,
-                        onSelectAll = { viewModel.selectAll(visible) },
-                        onConvert = { convertNow() },
-                        onCancel = viewModel::clearSelection,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(16.dp),
-                    )
-                }
             }
         }
     }
@@ -226,7 +224,7 @@ private fun statusText(scanning: Boolean, total: Int, convertible: Int, progress
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun GalleryHeader(title: String, status: String, scanning: Boolean, onScan: () -> Unit) {
+private fun GalleryHeader(status: String, scanning: Boolean, onScan: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -249,7 +247,7 @@ private fun GalleryHeader(title: String, status: String, scanning: Boolean, onSc
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.headlineMedium)
+            Text(stringResource(R.string.gallery_title), style = MaterialTheme.typography.headlineMedium)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (scanning) {
                     LoadingIndicator(Modifier.size(16.dp))
@@ -273,27 +271,44 @@ private fun GalleryHeader(title: String, status: String, scanning: Boolean, onSc
     }
 }
 
+/** 常驻的转换方向开关：拨一次就定，下次打开还是它。 */
 @Composable
-private fun ErrorBanner(message: String) {
-    Surface(
-        color = MaterialTheme.colorScheme.errorContainer,
-        contentColor = MaterialTheme.colorScheme.onErrorContainer,
-        shape = MaterialTheme.shapes.medium,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 4.dp),
-    ) {
-        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(painterResource(R.drawable.ic_error), contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
-            Text(message, style = MaterialTheme.typography.bodySmall)
+private fun DirectionSwitch(direction: Direction, onChange: (Direction) -> Unit) {
+    Column(Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
+        val entries = Direction.entries
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            entries.forEachIndexed { index, entry ->
+                SegmentedButton(
+                    selected = direction == entry,
+                    onClick = { onChange(entry) },
+                    shape = SegmentedButtonDefaults.itemShape(index, entries.size),
+                    icon = {},
+                    modifier = Modifier.height(44.dp),
+                    label = {
+                        Text(
+                            entry.label,
+                            style = MaterialTheme.typography.titleSmall,
+                            maxLines = 1,
+                        )
+                    },
+                )
+            }
         }
+        Text(
+            stringResource(
+                if (direction == Direction.VIVO_TO_STANDARD) R.string.direction_forward_hint else R.string.direction_reverse_hint,
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 4.dp, top = 4.dp),
+        )
     }
 }
 
 @Composable
-private fun FilterRow(current: GalleryFilter, onSelect: (GalleryFilter) -> Unit) {
-    val filters = GalleryFilter.entries
+private fun FilterRow(current: GalleryFilter, direction: Direction, onSelect: (GalleryFilter) -> Unit) {
+    // HDR 只能单向，反向时没有「HDR」这个筛选项
+    val filters = GalleryFilter.entries.filter { it != GalleryFilter.HDR || direction == Direction.VIVO_TO_STANDARD }
     SingleChoiceSegmentedButtonRow(
         Modifier
             .fillMaxWidth()
@@ -314,6 +329,70 @@ private fun FilterRow(current: GalleryFilter, onSelect: (GalleryFilter) -> Unit)
                 },
             )
         }
+    }
+}
+
+@Composable
+private fun ErrorBanner(message: String) {
+    Surface(
+        color = MaterialTheme.colorScheme.errorContainer,
+        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 4.dp),
+    ) {
+        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(painterResource(R.drawable.ic_error), contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(message, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+/** 转换进行中：一条进度 + 停止。 */
+@Composable
+private fun QueueStrip(queue: QueueState, onStop: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                stringResource(R.string.queue_running, queue.done, queue.total),
+                style = MaterialTheme.typography.labelLarge,
+            )
+            LinearProgressIndicator(
+                progress = { queue.progress },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp),
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        TextButton(onClick = onStop) { Text(stringResource(R.string.queue_stop)) }
+    }
+}
+
+/** 上一批转完了：结果摘要（通知里也有），点「知道了」收掉。 */
+@Composable
+private fun LastRunStrip(queue: QueueState, onDismiss: () -> Unit) {
+    val text = when {
+        queue.cancelled > 0 -> stringResource(R.string.queue_last_cancelled, queue.ok, queue.cancelled)
+        queue.failed == 0 -> stringResource(R.string.queue_last_ok, queue.ok)
+        queue.ok == 0 -> stringResource(R.string.queue_last_failed, queue.failed)
+        else -> stringResource(R.string.queue_last_mixed, queue.ok, queue.failed)
+    }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        TextButton(onClick = onDismiss) { Text(stringResource(R.string.queue_dismiss)) }
     }
 }
 
@@ -356,8 +435,7 @@ private fun GalleryCell(
     LaunchedEffect(item.key) {
         bitmap = ThumbnailLoader.load(context, item.uri, item.item.file, 256)
     }
-    val skipped = item.item.skip != null && item.item.skip != SkipReason.ALREADY_STANDARD
-    val dim = if (skipped) 0.4f else 1f
+    val flavor = item.item.flavor
     Box(
         Modifier
             .aspectRatio(1f)
@@ -371,9 +449,7 @@ private fun GalleryCell(
                 bitmap = bmp.asImageBitmap(),
                 contentDescription = item.item.name,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .alpha(dim),
+                modifier = Modifier.fillMaxSize(),
             )
         } else {
             Icon(
@@ -392,24 +468,30 @@ private fun GalleryCell(
                 .padding(5.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            if (item.item.flavor.hasMotion) BadgePill(R.drawable.ic_motion, stringResource(R.string.badge_live))
-            if (item.item.flavor.hasHdr) BadgePill(R.drawable.ic_hdr, stringResource(R.string.badge_hdr))
+            if (flavor.hasMotion) BadgePill(R.drawable.ic_motion, stringResource(R.string.badge_live))
+            if (flavor.hasHdr) BadgePill(R.drawable.ic_hdr, stringResource(R.string.badge_hdr))
         }
 
-        val skip = item.item.skip
-        if (skip != null && skip != SkipReason.ALREADY_STANDARD) {
+        // 来源：vivo 拍的，还是已经转成公版的
+        val source = when {
+            flavor.isVivo -> stringResource(R.string.badge_vivo)
+            flavor.isStandard -> stringResource(R.string.badge_standard)
+            else -> null
+        }
+        if (source != null) {
             Surface(
-                color = Color.Black.copy(alpha = 0.62f),
+                color = Color.Black.copy(alpha = 0.55f),
                 contentColor = Color.White,
+                shape = CircleShape,
                 modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth(),
+                    .align(Alignment.BottomStart)
+                    .padding(5.dp),
             ) {
                 Text(
-                    skip.text,
+                    source,
                     style = MaterialTheme.typography.labelSmall,
-                    maxLines = 2,
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                    maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                 )
             }
         }
@@ -451,55 +533,15 @@ private fun BadgePill(iconRes: Int, text: String) {
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+/** 多选时的底栏：选了多少、能转多少写清楚，转换按钮只转能转的。 */
 @Composable
-private fun SelectionToolbar(
+private fun SelectionBar(
     selectedCount: Int,
+    convertibleCount: Int,
     onSelectAll: () -> Unit,
-    onConvert: () -> Unit,
-    onCancel: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    HorizontalFloatingToolbar(
-        expanded = true,
-        modifier = modifier,
-        leadingContent = {
-            Text(
-                stringResource(R.string.selected_n, selectedCount),
-                style = MaterialTheme.typography.labelLarge,
-                maxLines = 1,
-            )
-        },
-    ) {
-        IconButton(onClick = onSelectAll) {
-            Icon(
-                painterResource(R.drawable.ic_select_all),
-                contentDescription = stringResource(R.string.action_select_all),
-            )
-        }
-        Button(onClick = onConvert, enabled = selectedCount > 0) {
-            Icon(painterResource(R.drawable.ic_convert), contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(stringResource(R.string.action_convert), maxLines = 1)
-        }
-        IconButton(onClick = onCancel) {
-            Icon(
-                painterResource(R.drawable.ic_close),
-                contentDescription = stringResource(R.string.action_cancel),
-            )
-        }
-    }
-}
-
-@Composable
-private fun ConvertBar(
-    count: Int,
-    enabled: Boolean,
-    target: Target,
-    onTargetChange: (Target) -> Unit,
+    onClear: () -> Unit,
     onConvert: () -> Unit,
 ) {
-    var menu by remember { mutableStateOf(false) }
     Surface(tonalElevation = 3.dp) {
         Column(
             Modifier
@@ -507,46 +549,34 @@ private fun ConvertBar(
                 .padding(horizontal = 16.dp, vertical = 10.dp),
         ) {
             Text(
-                stringResource(R.string.target_label, target.label),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                stringResource(R.string.selection_summary, selectedCount, convertibleCount),
+                style = MaterialTheme.typography.titleSmall,
             )
-            Spacer(Modifier.height(6.dp))
-            SplitButtonLayout(
-                modifier = Modifier.fillMaxWidth(),
-                leadingButton = {
-                    SplitButtonDefaults.LeadingButton(onClick = onConvert, enabled = enabled) {
-                        Icon(
-                            painterResource(R.drawable.ic_convert),
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.convert_n, count), maxLines = 1)
-                    }
-                },
-                trailingButton = {
-                    Box {
-                        SplitButtonDefaults.TrailingButton(
-                            onClick = { menu = true },
-                            enabled = enabled,
-                        ) {
-                            Icon(painterResource(R.drawable.ic_expand_more), contentDescription = null)
-                        }
-                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                            Target.entries.filter { it != Target.VIVO_PAIR }.forEach { option ->
-                                DropdownMenuItem(
-                                    text = { Text(option.label) },
-                                    onClick = {
-                                        menu = false
-                                        onTargetChange(option)
-                                    },
-                                )
-                            }
-                        }
-                    }
-                },
-            )
+            if (selectedCount > convertibleCount) {
+                Text(
+                    stringResource(R.string.selection_some_skipped, selectedCount - convertibleCount),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = onSelectAll) {
+                    Text(stringResource(R.string.action_select_all), maxLines = 1)
+                }
+                OutlinedButton(onClick = onClear) {
+                    Text(stringResource(R.string.action_cancel), maxLines = 1)
+                }
+                Button(
+                    onClick = onConvert,
+                    enabled = convertibleCount > 0,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(painterResource(R.drawable.ic_convert), contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.convert_n, convertibleCount), maxLines = 1)
+                }
+            }
         }
     }
 }
@@ -561,17 +591,13 @@ private fun PermissionRequest(onRequest: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Icon(
-            painterResource(R.drawable.ic_add_photo),
+            painter = painterResource(R.drawable.ic_add_photo),
             contentDescription = null,
             tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier.size(56.dp),
         )
         Spacer(Modifier.height(16.dp))
-        Text(
-            stringResource(R.string.permission_title),
-            style = MaterialTheme.typography.titleLarge,
-            textAlign = TextAlign.Center,
-        )
+        Text(stringResource(R.string.permission_title), style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
         Spacer(Modifier.height(8.dp))
         Text(
             stringResource(R.string.permission_desc),

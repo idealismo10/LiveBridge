@@ -43,10 +43,13 @@ import com.livebridge.hdr.R
 import com.livebridge.hdr.data.AppSettings
 import java.util.Locale
 
-/** 设置页：HDR 参数、校验与输出行为、关于。 */
+/**
+ * 设置页：常用的只有输出目录和校验级别；HDR 标定参数和实验开关收在「高级」里，默认不显示。
+ */
 @Composable
 fun SettingsScreen(viewModel: MainViewModel) {
     val settings by viewModel.settings.collectAsState()
+    var advanced by remember { mutableStateOf(false) }
 
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -62,47 +65,17 @@ fun SettingsScreen(viewModel: MainViewModel) {
         }
 
         item {
-            SettingsSection(stringResource(R.string.settings_section_hdr), R.drawable.ic_hdr) {
-                SliderRow(
-                    label = stringResource(R.string.settings_min_gain),
-                    value = settings.minMaxGain,
-                    range = 0f..1f,
-                    valueText = format(settings.minMaxGain),
-                ) { v -> viewModel.updateSettings { s -> s.copy(minMaxGain = v) } }
-                SliderRow(
-                    label = stringResource(R.string.settings_gain_scale),
-                    value = settings.gainScale,
-                    range = 0.25f..2f,
-                    valueText = format(settings.gainScale),
-                ) { v -> viewModel.updateSettings { s -> s.copy(gainScale = v) } }
-                SliderRow(
-                    label = stringResource(R.string.settings_max_log2),
-                    value = settings.maxLog2,
-                    range = 0.5f..4f,
-                    valueText = format(settings.maxLog2),
-                ) { v -> viewModel.updateSettings { s -> s.copy(maxLog2 = v) } }
-                SliderRow(
-                    label = stringResource(R.string.settings_mask_full),
-                    value = settings.maskFull,
-                    range = 0.05f..1f,
-                    valueText = format(settings.maskFull),
-                ) { v -> viewModel.updateSettings { s -> s.copy(maskFull = v) } }
-                SliderRow(
-                    label = stringResource(R.string.settings_mask_curve),
-                    value = settings.maskCurve,
-                    range = 0.2f..3f,
-                    valueText = format(settings.maskCurve),
-                ) { v -> viewModel.updateSettings { s -> s.copy(maskCurve = v) } }
-                SliderRow(
-                    label = stringResource(R.string.settings_knee),
-                    value = settings.knee,
-                    range = 0f..1f,
-                    valueText = format(settings.knee),
-                ) { v -> viewModel.updateSettings { s -> s.copy(knee = v) } }
-                SwitchRow(
-                    label = stringResource(R.string.settings_use_mask),
-                    checked = settings.useMask,
-                ) { v -> viewModel.updateSettings { s -> s.copy(useMask = v) } }
+            SettingsSection(stringResource(R.string.settings_section_output), R.drawable.ic_folder) {
+                Text(
+                    stringResource(R.string.settings_output_dir),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Spacer(Modifier.height(6.dp))
+                OutputDirPicker(
+                    current = settings.outputDir,
+                    choices = AppSettings.OUTPUT_DIR_CHOICES,
+                    onPick = { dir -> viewModel.updateSettings { s -> s.copy(outputDir = dir) } },
+                )
             }
         }
 
@@ -132,30 +105,74 @@ fun SettingsScreen(viewModel: MainViewModel) {
                         )
                     }
                 }
-                Spacer(Modifier.height(8.dp))
-                SwitchRow(
-                    label = stringResource(R.string.settings_write_vivo_tail),
-                    checked = settings.writeVivoTail,
-                ) { v -> viewModel.updateSettings { s -> s.copy(writeVivoTail = v) } }
-                SwitchRow(
-                    label = stringResource(R.string.settings_keep_vendor_xmp),
-                    checked = settings.keepVendorXmp,
-                ) { v -> viewModel.updateSettings { s -> s.copy(keepVendorXmp = v) } }
             }
         }
 
         item {
-            SettingsSection(stringResource(R.string.settings_section_output), R.drawable.ic_folder) {
-                Text(
-                    stringResource(R.string.settings_output_dir),
-                    style = MaterialTheme.typography.bodyMedium,
+            SettingsSection(stringResource(R.string.settings_section_advanced), R.drawable.ic_hdr) {
+                SwitchRow(
+                    label = stringResource(R.string.settings_advanced_toggle),
+                    checked = advanced,
+                    onChange = { advanced = it },
                 )
-                Spacer(Modifier.height(6.dp))
-                OutputDirPicker(
-                    current = settings.outputDir,
-                    choices = AppSettings.OUTPUT_DIR_CHOICES,
-                    onPick = { dir -> viewModel.updateSettings { s -> s.copy(outputDir = dir) } },
-                )
+                if (!advanced) {
+                    Text(
+                        stringResource(R.string.settings_advanced_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (advanced) {
+                    Spacer(Modifier.height(6.dp))
+                    SliderRow(
+                        label = stringResource(R.string.settings_min_gain),
+                        value = settings.minMaxGain,
+                        range = 0f..1f,
+                        valueText = format(settings.minMaxGain),
+                    ) { v -> viewModel.updateSettings { s -> s.copy(minMaxGain = v) } }
+                    SliderRow(
+                        label = stringResource(R.string.settings_gain_scale),
+                        value = settings.gainScale,
+                        range = 0.25f..2f,
+                        valueText = format(settings.gainScale),
+                    ) { v -> viewModel.updateSettings { s -> s.copy(gainScale = v) } }
+                    SliderRow(
+                        label = stringResource(R.string.settings_max_log2),
+                        value = settings.maxLog2,
+                        range = 0.5f..4f,
+                        valueText = format(settings.maxLog2),
+                    ) { v -> viewModel.updateSettings { s -> s.copy(maxLog2 = v) } }
+                    SliderRow(
+                        label = stringResource(R.string.settings_mask_full),
+                        value = settings.maskFull,
+                        range = 0.05f..1f,
+                        valueText = format(settings.maskFull),
+                    ) { v -> viewModel.updateSettings { s -> s.copy(maskFull = v) } }
+                    SliderRow(
+                        label = stringResource(R.string.settings_mask_curve),
+                        value = settings.maskCurve,
+                        range = 0.2f..3f,
+                        valueText = format(settings.maskCurve),
+                    ) { v -> viewModel.updateSettings { s -> s.copy(maskCurve = v) } }
+                    SliderRow(
+                        label = stringResource(R.string.settings_knee),
+                        value = settings.knee,
+                        range = 0f..1f,
+                        valueText = format(settings.knee),
+                    ) { v -> viewModel.updateSettings { s -> s.copy(knee = v) } }
+                    SwitchRow(
+                        label = stringResource(R.string.settings_use_mask),
+                        checked = settings.useMask,
+                    ) { v -> viewModel.updateSettings { s -> s.copy(useMask = v) } }
+                    SwitchRow(
+                        label = stringResource(R.string.settings_write_vivo_tail),
+                        checked = settings.writeVivoTail,
+                    ) { v -> viewModel.updateSettings { s -> s.copy(writeVivoTail = v) } }
+                    SwitchRow(
+                        label = stringResource(R.string.settings_keep_vendor_xmp),
+                        checked = settings.keepVendorXmp,
+                    ) { v -> viewModel.updateSettings { s -> s.copy(keepVendorXmp = v) } }
+                }
             }
         }
 

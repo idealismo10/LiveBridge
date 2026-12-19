@@ -280,6 +280,27 @@ class LiveBridgeTest {
 
     // ---------- 扫描 ----------
 
+    /** 两个方向各自的目标：实况看有没有配对视频和 HDR，反向只有带视频的标准格式能转。 */
+    @Test
+    fun targetsFollowDirection() {
+        val live = scanItem(sample("vivo_live_mask.jpg"), sample("vivo_live_mask.mp4"))
+        assertEquals(Target.ULTRA_HDR_MOTION, live.forwardTarget(hasHdr = true))
+        assertEquals(Target.MOTION_PHOTO, live.forwardTarget(hasHdr = false))
+        assertNull(live.reverseTarget())
+        // 实况但没给配对视频：只转 HDR
+        val noVideo = scanItem(sample("vivo_live_mask.jpg"), null)
+        assertEquals(Target.ULTRA_HDR, noVideo.forwardTarget(hasHdr = true))
+        val hdr = scanItem(sample("vivo_hdr_strong.jpg"), null)
+        assertEquals(Target.ULTRA_HDR, hdr.forwardTarget(hasHdr = true))
+        assertNull(hdr.forwardTarget(hasHdr = false))
+        val std = scanItem(sample("std_hdr_motion_small.jpg"), null)
+        assertNull(std.forwardTarget(hasHdr = true))
+        assertEquals(Target.VIVO_PAIR, std.reverseTarget())
+        // 标准 Ultra HDR（无视频）：HDR 只能单向
+        assertNull(scanItem(sample("std_hdr_only.jpg"), null).reverseTarget())
+        assertNull(scanItem(sample("plain.jpg"), null).forwardTarget(hasHdr = true))
+    }
+
     /** 轻量扫描（只读头尾）的识别结果必须和完整解析一致：形态、跳过原因、蒙版、maxGain、尺寸、实况 ID。 */
     @Test
     fun quickScanAgreesWithFullProbe() {

@@ -61,14 +61,26 @@ data class ScanItem(
 ) {
     val name: String get() = file.name
     val canConvert: Boolean get() = skip == null && flavor.isVivo
-    /** 该照片值得转成什么：实况、HDR，还是两者都要 */
-    val suggestedTarget: Target
-        get() = when {
-            !flavor.isVivo -> Target.MOTION_PHOTO
-            flavor.hasMotion && flavor.hasHdr -> Target.ULTRA_HDR_MOTION
-            flavor.hasMotion -> Target.MOTION_PHOTO
-            else -> Target.ULTRA_HDR
-        }
+
+    /**
+     * 往公版转时的目标；转不了返回 null。
+     *
+     * [hasHdr] = 这张照片的 HDR 增益够不够写增益图（由调用方按 maxGain 和阈值判断）。
+     * 实况要有配对视频才转实况；没有配对视频时只转 HDR。
+     */
+    fun forwardTarget(hasHdr: Boolean): Target? = when {
+        !flavor.isVivo -> null
+        flavor.hasMotion && video != null && hasHdr -> Target.ULTRA_HDR_MOTION
+        flavor.hasMotion && video != null -> Target.MOTION_PHOTO
+        hasHdr -> Target.ULTRA_HDR
+        else -> null
+    }
+
+    /** 往 vivo 转时的目标：只有带视频的标准格式能拆回双文件；HDR 只能单向，转不回来。 */
+    fun reverseTarget(): Target? = when (flavor) {
+        Flavor.MOTION_PHOTO, Flavor.ULTRA_HDR_MOTION -> Target.VIVO_PAIR
+        else -> null
+    }
 }
 
 // ---------- 详情 ----------

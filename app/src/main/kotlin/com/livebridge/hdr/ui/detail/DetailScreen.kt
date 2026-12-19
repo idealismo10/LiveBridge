@@ -25,15 +25,15 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -65,20 +65,35 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.livebridge.core.AssetReport
 import com.livebridge.core.CheckResult
-import com.livebridge.core.Target
 import com.livebridge.core.Flavor
+import com.livebridge.core.SkipReason
+import com.livebridge.core.Target
 import com.livebridge.hdr.DetailState
 import com.livebridge.hdr.MainViewModel
 import com.livebridge.hdr.R
+import com.livebridge.hdr.convert.ConvertManager
+import com.livebridge.hdr.convert.ConvertTask
+import com.livebridge.hdr.data.Direction
 import com.livebridge.hdr.data.GalleryItem
+import com.livebridge.hdr.data.OutputRef
 import kotlinx.coroutines.launch
+import java.io.File
 import java.util.Locale
 
-/** 详情页：预览 + 解析信息 + 按形态给出的操作 + 四关校验结果。 */
+/**
+ * 详情页：预览（SDR / HDR）+ 一句话说明「这是什么、会转成什么」+ 转换按钮和结果。
+ * 技术参数折叠在「详细信息」里。
+ */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun DetailScreen(viewModel: MainViewModel, item: GalleryItem, onBack: () -> Unit) {
     val detail by viewModel.detail.collectAsState()
+    val settings by viewModel.settings.collectAsState()
+    val queue by ConvertManager.state.collectAsState()
+    val history by viewModel.history.collectAsState()
+    val task = queue.tasks.lastOrNull { it.item.file.absolutePath == item.key }
+    val target = settings.targetFor(item.item)
+    val output = history.firstOrNull { it.sourcePath == item.key && it.outputs.isNotEmpty() }?.outputs?.firstOrNull()
 
     LaunchedEffect(item.key) { viewModel.openDetail(item) }
     val close = {
@@ -90,7 +105,7 @@ fun DetailScreen(viewModel: MainViewModel, item: GalleryItem, onBack: () -> Unit
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.detail_title), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                title = { Text(item.item.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = {
                     IconButton(onClick = close) {
                         Icon(
@@ -101,7 +116,13 @@ fun DetailScreen(viewModel: MainViewModel, item: GalleryItem, onBack: () -> Unit
                 },
             )
         },
-        bottomBar = { DetailActionBar(detail = detail, onConvert = viewModel::convertDetail) },
+        bottomBar = {
+            DetailActionBar(
+                target = target,
+                task = task,
+                onConvert = { viewModel.convert(listOf(item.item)) },
+            )
+        },
     ) { padding ->
         Column(
             Modifier
@@ -134,41 +155,33 @@ fun DetailScreen(viewModel: MainViewModel, item: GalleryItem, onBack: () -> Unit
             }
 
             detail.report?.let { report ->
-                IdentifyCard(report)
-                VivoCard(report)
-                VideoCard(report)
-                SegmentCard(report)
-                ContainerCard(report)
-                WarningCard(report)
+                SummaryCard(
+                    report = report,
+                    direction = settings.direction,
+                    target = target,
+                    task = task,
+                    output = output,
+                    onOpen = viewModel::openOutput,
+                )
+
+                var expanded by remember { mutableStateOf(false) }
+                TextButton(
+                    onClick = { expanded = !expanded },
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                ) {
+                    Text(stringResource(if (expanded) R.string.detail_less else R.string.detail_more))
+                }
+                if (expanded) {
+                    IdentifyCard(report)
+                    VivoCard(report)
+                    VideoCard(report)
+                    SegmentCard(report)
+                    ContainerCard(report)
+                    WarningCard(report)
+                }
             }
             Spacer(Modifier.height(24.dp))
         }
-    }
-
-    val result = detail.result
-    if (result != null) {
-        AlertDialog(
-            onDismissRequest = viewModel::dismissDetailResult,
-            title = {
-                Text(
-                    stringResource(
-                        if (result.ok) R.string.result_success else R.string.result_failure,
-                    ),
-                )
-            },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    Text(result.message, style = MaterialTheme.typography.bodyMedium)
-                    Spacer(Modifier.height(8.dp))
-                    result.checks.forEach { CheckRow(it) }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = viewModel::dismissDetailResult) {
-                    Text(stringResource(R.string.result_close))
-                }
-            },
-        )
     }
 }
 
@@ -229,6 +242,7 @@ private fun DetailPreview(detail: DetailState) {
                                     view.contentDescription = hdrLabel
                                 },
                             )
+
                             else -> Image(
                                 bitmap = hdr.asImageBitmap(),
                                 contentDescription = hdrLabel,
@@ -285,7 +299,136 @@ private fun Placeholder(text: String) {
     }
 }
 
-// ---------- 信息卡片 ----------
+// ---------- 摘要：这是什么、会转成什么、结果 ----------
+
+@Composable
+private fun SummaryCard(
+    report: AssetReport,
+    direction: Direction,
+    target: Target?,
+    task: ConvertTask?,
+    output: OutputRef?,
+    onOpen: (OutputRef) -> Unit,
+) {
+    SectionCard(stringResource(R.string.detail_section_summary), R.drawable.ic_convert) {
+        InfoRow(stringResource(R.string.detail_what), report.flavor.label)
+        InfoRow(stringResource(R.string.detail_direction), direction.label)
+        if (target != null) {
+            InfoRow(stringResource(R.string.detail_will_be), target.label)
+        } else {
+            InfoRow(stringResource(R.string.detail_cannot), whyNot(report, direction))
+        }
+        if (task != null) {
+            Spacer(Modifier.height(8.dp))
+            when {
+                task.cancelled -> Text(stringResource(R.string.detail_cancelled), style = MaterialTheme.typography.bodyMedium)
+                task.running && task.stage == null ->
+                    Text(stringResource(R.string.detail_queued), style = MaterialTheme.typography.bodyMedium)
+
+                task.running -> Text(
+                    stringResource(R.string.detail_stage, task.stage?.label.orEmpty(), (task.progress * 100).toInt()),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+
+                task.succeeded -> {
+                    val path = output?.path ?: task.result?.outputs?.firstOrNull()?.absolutePath.orEmpty()
+                    Text(
+                        stringResource(R.string.detail_saved, path.removePrefix("/storage/emulated/0/")),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    val checks = task.result?.checks.orEmpty()
+                    if (checks.isNotEmpty()) {
+                        Text(
+                            stringResource(R.string.detail_checks_passed, checks.count { it.passed }, checks.size),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (output != null) {
+                        Spacer(Modifier.height(6.dp))
+                        OutlinedButton(onClick = { onOpen(output) }) {
+                            Text(stringResource(R.string.detail_open))
+                        }
+                    }
+                }
+
+                else -> Text(
+                    stringResource(R.string.detail_failed, task.error ?: task.result?.message.orEmpty()),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        }
+    }
+}
+
+/** 当前方向下不能转的原因（给人看的，不是内部状态名）。 */
+@Composable
+private fun whyNot(report: AssetReport, direction: Direction): String {
+    val skip = report.skip
+    if (skip != null && skip != SkipReason.ALREADY_STANDARD) return skip.text
+    val flavor = report.flavor
+    return when {
+        direction == Direction.VIVO_TO_STANDARD && flavor.isStandard && flavor.hasMotion ->
+            stringResource(R.string.detail_why_already_standard_live)
+
+        direction == Direction.VIVO_TO_STANDARD && flavor.isStandard ->
+            stringResource(R.string.detail_why_already_standard)
+
+        direction == Direction.VIVO_TO_STANDARD && flavor.isVivo && flavor.hasMotion && report.video == null ->
+            stringResource(R.string.detail_why_no_video)
+
+        direction == Direction.VIVO_TO_STANDARD && flavor.isVivo ->
+            stringResource(R.string.detail_why_no_hdr)
+
+        direction == Direction.STANDARD_TO_VIVO && flavor.isVivo ->
+            stringResource(R.string.detail_why_already_vivo)
+
+        direction == Direction.STANDARD_TO_VIVO && flavor == Flavor.ULTRA_HDR ->
+            stringResource(R.string.detail_why_hdr_one_way)
+
+        direction == Direction.STANDARD_TO_VIVO && flavor.isStandard ->
+            stringResource(R.string.detail_why_no_video)
+
+        else -> stringResource(R.string.detail_why_plain)
+    }
+}
+
+@Composable
+private fun DetailActionBar(target: Target?, task: ConvertTask?, onConvert: () -> Unit) {
+    Surface(tonalElevation = 3.dp) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+        ) {
+            val busy = task?.running == true
+            val label = when {
+                busy -> R.string.detail_converting
+                task?.succeeded == true -> R.string.detail_convert_again
+                task?.failed == true -> R.string.detail_retry
+                else -> R.string.detail_convert
+            }
+            Button(
+                onClick = onConvert,
+                enabled = target != null && !busy,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(stringResource(label), maxLines = 1)
+            }
+            if (busy) {
+                LinearProgressIndicator(
+                    progress = { task.progress },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                )
+            }
+        }
+    }
+}
+
+// ---------- 信息卡片（折叠在「详细信息」里） ----------
 
 @Composable
 private fun SectionCard(
@@ -445,91 +588,6 @@ private fun WarningCard(report: AssetReport) {
                 color = MaterialTheme.colorScheme.error,
                 modifier = Modifier.padding(vertical = 2.dp),
             )
-        }
-    }
-}
-
-@Composable
-private fun CheckRow(check: CheckResult) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(vertical = 3.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            painterResource(if (check.passed) R.drawable.ic_check_circle else R.drawable.ic_error),
-            contentDescription = null,
-            tint = if (check.passed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-            modifier = Modifier.size(16.dp),
-        )
-        Spacer(Modifier.width(8.dp))
-        Column {
-            Text(
-                stringResource(
-                    if (check.passed) R.string.check_passed_kind else R.string.check_failed_kind,
-                    check.kind.label,
-                ),
-                style = MaterialTheme.typography.labelLarge,
-            )
-            Text(check.detail, style = MaterialTheme.typography.bodySmall)
-        }
-    }
-}
-
-// ---------- 底部操作 ----------
-
-@Composable
-private fun DetailActionBar(detail: DetailState, onConvert: (Target) -> Unit) {
-    val report = detail.report ?: return
-    Surface(tonalElevation = 3.dp) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-        ) {
-            // 实况可来回转：vivo 双文件 → 标准单文件；标准单文件 → vivo 双文件。
-            // HDR 只单向（vivo → Ultra HDR），因为 vivo 私有格式没有可逆的高光数据。
-            val targets = buildList {
-                if (report.flavor.isVivo) {
-                    if (report.flavor.hasMotion) add(Target.MOTION_PHOTO)
-                    if (report.flavor.hasHdr) add(Target.ULTRA_HDR)
-                    if (report.flavor.hasMotion && report.flavor.hasHdr) add(Target.ULTRA_HDR_MOTION)
-                } else {
-                    if (report.flavor == Flavor.MOTION_PHOTO || report.flavor == Flavor.ULTRA_HDR_MOTION) add(Target.VIVO_PAIR)
-                }
-            }
-            if (targets.isEmpty()) {
-                Text(
-                    stringResource(R.string.detail_no_action),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                return@Column
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                targets.forEach { target ->
-                    Button(
-                        onClick = { onConvert(target) },
-                        enabled = !detail.converting,
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Text(
-                            target.label,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.labelMedium,
-                        )
-                    }
-                }
-            }
-            if (detail.converting) {
-                LinearProgressIndicator(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(top = 8.dp),
-                )
-            }
         }
     }
 }
