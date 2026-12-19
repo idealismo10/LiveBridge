@@ -84,4 +84,8 @@ tools/g.sh :app:assembleDebug   # 出 APK
 
 ## 许可
 
-暂未指定许可证。如需开源使用，请先联系作者。
+本项目基于 [Apache License 2.0](LICENSE) 开源。
+
+Copyright 2026 idealismo10
+
+使用本项目的代码时，请按协议要求保留 `LICENSE`、`NOTICE` 中的版权与署名信息；修改过的文件请注明改动。如果你在衍生作品中写一句「基于实况互通（LiveBridge）开发」，作者会很开心。
