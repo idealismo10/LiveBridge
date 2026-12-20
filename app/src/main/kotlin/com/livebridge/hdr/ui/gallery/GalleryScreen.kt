@@ -63,11 +63,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -136,6 +138,8 @@ fun GalleryScreen(viewModel: MainViewModel, onOpenDetail: (GalleryItem) -> Unit)
     var showImageDialog by remember { mutableStateOf(false) }
     var showVideoDialog by remember { mutableStateOf(false) }
     var showImportChooser by remember { mutableStateOf(false) }
+    // 顶部菜单（方向 / 公版目标 / 筛选 / 排序）默认收起，只留一行摘要，把空间让给缩略图
+    var optionsExpanded by rememberSaveable { mutableStateOf(false) }
     var importing by remember { mutableStateOf(false) }
     var importProgress by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     val scope = rememberCoroutineScope()
@@ -446,19 +450,19 @@ fun GalleryScreen(viewModel: MainViewModel, onOpenDetail: (GalleryItem) -> Unit)
                     onOpenSettings = { openAppSettings(context) },
                 )
             }
-            DirectionSwitch(direction = direction, onChange = viewModel::setDirection)
-            if (direction == Direction.VIVO_TO_STANDARD) {
-                TargetRow(current = settings.forwardTarget, onChange = viewModel::setForwardTarget)
-            }
-            FilterRow(
-                current = filter,
+            GalleryOptions(
+                expanded = optionsExpanded,
+                onToggle = { optionsExpanded = !optionsExpanded },
                 direction = direction,
+                forwardTarget = settings.forwardTarget,
+                filter = filter,
+                sort = settings.sort,
                 showShared = sharedKeys.isNotEmpty(),
-                onSelect = viewModel::setFilter,
+                onChangeDirection = viewModel::setDirection,
+                onChangeForwardTarget = viewModel::setForwardTarget,
+                onSelectFilter = viewModel::setFilter,
+                onChangeSort = { sort -> viewModel.updateSettings { it.copy(sort = sort) } },
             )
-            SortRow(current = settings.sort) { sort ->
-                viewModel.updateSettings { it.copy(sort = sort) }
-            }
             if (error != null) {
                 ErrorBanner(message = stringResource(R.string.gallery_error, error.orEmpty()))
             }
@@ -745,6 +749,81 @@ private fun DirectionSwitch(direction: Direction, onChange: (Direction) -> Unit)
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 4.dp, top = 4.dp),
         )
+    }
+}
+
+/**
+ * 相册页顶部的选项菜单：方向 / 公版目标 / 筛选 / 排序。
+ * 默认收起成一行当前选择，点一下展开完整控件；再点收起，减少对缩略图操作的遮挡。
+ */
+@Composable
+private fun GalleryOptions(
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    direction: Direction,
+    forwardTarget: ForwardTarget,
+    filter: GalleryFilter,
+    sort: GallerySort,
+    showShared: Boolean,
+    onChangeDirection: (Direction) -> Unit,
+    onChangeForwardTarget: (ForwardTarget) -> Unit,
+    onSelectFilter: (GalleryFilter) -> Unit,
+    onChangeSort: (GallerySort) -> Unit,
+) {
+    val filterLabel = stringResource(filter.labelRes)
+    val sortLabel = stringResource(sort.labelRes())
+    val summary = buildList {
+        add(direction.label)
+        if (direction == Direction.VIVO_TO_STANDARD && forwardTarget != ForwardTarget.AUTO) {
+            add(forwardTarget.label)
+        }
+        add(filterLabel)
+        add(sortLabel)
+    }.joinToString(" · ")
+    val stateText = stringResource(
+        if (expanded) R.string.gallery_options_expanded else R.string.gallery_options_collapsed,
+    )
+    Column(Modifier.fillMaxWidth()) {
+        Box(Modifier.padding(horizontal = 12.dp, vertical = 2.dp)) {
+            TextButton(
+                onClick = onToggle,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .semantics { stateDescription = stateText },
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+            ) {
+                Text(
+                    summary,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Start,
+                    style = MaterialTheme.typography.labelLarge,
+                )
+                Spacer(Modifier.width(8.dp))
+                Icon(
+                    painter = painterResource(R.drawable.ic_expand_more),
+                    contentDescription = null,
+                    modifier = Modifier
+                        .size(20.dp)
+                        .rotate(if (expanded) 180f else 0f),
+                )
+            }
+        }
+        if (expanded) {
+            DirectionSwitch(direction = direction, onChange = onChangeDirection)
+            if (direction == Direction.VIVO_TO_STANDARD) {
+                TargetRow(current = forwardTarget, onChange = onChangeForwardTarget)
+            }
+            FilterRow(
+                current = filter,
+                direction = direction,
+                showShared = showShared,
+                onSelect = onSelectFilter,
+            )
+            SortRow(current = sort, onChange = onChangeSort)
+        }
     }
 }
 

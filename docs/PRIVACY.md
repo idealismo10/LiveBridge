@@ -4,7 +4,7 @@
 
 ## 引言
 
-实况互通（英文名 LiveBridge）是一款由个人开发者（Gitee / GitHub 账号 idealismo10）开发的 Android 应用，包名 com.livebridge.hdr，当前版本 2.1。本政策中的「我们」指本 App 的开发者。本政策说明你在使用本 App 时，我们如何处理与你有关的信息。
+实况互通（英文名 LiveBridge）是一款由个人开发者（Gitee / GitHub 账号 idealismo10）开发的 Android 应用，包名 com.livebridge.hdr，当前版本 2.2。本政策中的「我们」指本 App 的开发者。本政策说明你在使用本 App 时，我们如何处理与你有关的信息。
 
 本 App 的主要功能是在手机本地识别和转换实况照片和 HDR 照片；2.0 新增系统照片选择器（含系统文件选择器）导入；2.0.1 新增应用内「检查更新」和「完全离线模式」；2.1 新增系统分享菜单接收、应用内「分享」和实况预览。转换、导入和预览都在你的手机上完成。除你主动点击「关于 → 检查更新」时访问 Gitee 公开 API 外，本 App 不联网；本 App 不上传照片或其他用户数据；你可以在设置中开启「完全离线模式」彻底禁止网络请求。本政策只适用于本 App。
 
@@ -108,4 +108,4 @@ Gitee 是检查更新功能使用的第三方服务（可访问 https://gitee.co
 
 联系邮箱：LengCOLD10@qq.com
 
-App：实况互通（LiveBridge），包名 com.livebridge.hdr，版本 2.1。
+App：实况互通（LiveBridge），包名 com.livebridge.hdr，版本 2.2。

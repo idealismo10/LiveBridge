@@ -34,6 +34,10 @@
     <string name="gallery_click_select">切换选择</string>
     <string name="gallery_click_open">打开详情</string>
 
+    <!-- 相册顶部选项菜单的展开 / 收起 -->
+    <string name="gallery_options_collapsed">已收起，点击展开方向、筛选和排序</string>
+    <string name="gallery_options_expanded">已展开，点击收起方向、筛选和排序</string>
+
     <!-- 系统照片选择器导入（免相册权限） -->
     <string name="import_action">导入</string>
     <string name="import_choose_title">导入照片</string>
