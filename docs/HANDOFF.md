@@ -39,7 +39,9 @@ cp app/build/outputs/apk/debug/app-debug.apk /sdcard/Download/DSH-Go/LiveBridge-
 
 正式签名读取工程根目录 `signing.properties`（不入库，见 `.gitignore`）；密钥备份在
 `/sdcard/Download/DSH-Go/LiveBridge-signing/`。没有该配置时 release 仍可构建，但产物未签名。
-R8 mapping 在 `app/build/outputs/mapping/release/mapping.txt`，不要提交。
+R8 mapping 在 `app/build/outputs/mapping/release/mapping.txt`，不要提交；
+1.1 的 mapping 已压缩归档到 `/root/workspace/keys/mapping-v1.1.txt.gz` 和手机存储
+`Download/DSH-Go/LiveBridge-signing/mapping-v1.1.txt.gz`。
 
 安装（Shizuku 已连，shell 身份读不了 /sdcard 的 FUSE 文件，要先拷到 /data/local/tmp）：
 ```
@@ -124,6 +126,8 @@ HDR 只单向（vivo → 标准），这是用户要求。
 - 正式签名与 1.0 的 debug 签名不同，已经装了 debug 版的手机需要先卸载再安装 1.1。
 - 联系邮箱目前先用 iCloud 隐藏地址；用户想改用 QQ 邮箱英文别名（不暴露 QQ 号），
   等用户给地址后同步三处并重新打包。
+- 1.1 的 release APK 另存为 `/sdcard/Download/DSH-Go/LiveBridge-1.1-release.apk`，
+  交接文档在 `/sdcard/Download/DSH-Go/LiveBridge-1.1-交接/`。
 - 剩余候选功能（互传、一镜到底、预测性返回、照片选择器、Baseline Profile、iPhone 实况等）
   和难度评估见 `docs/NEXT_VERSION.md`，等用户选择。
 
