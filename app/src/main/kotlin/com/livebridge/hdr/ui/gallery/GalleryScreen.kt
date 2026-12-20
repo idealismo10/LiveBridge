@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
-import android.graphics.Rect
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -56,7 +55,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -70,13 +68,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
@@ -100,7 +93,6 @@ import com.livebridge.hdr.data.GalleryAccess
 import com.livebridge.hdr.data.GalleryItem
 import com.livebridge.hdr.data.MediaImporter
 import com.livebridge.hdr.platform.ThumbnailLoader
-import com.livebridge.hdr.ui.detail.DetailTransition
 import com.livebridge.hdr.ui.theme.expressiveBlobShape
 import kotlinx.coroutines.launch
 
@@ -113,7 +105,7 @@ import kotlinx.coroutines.launch
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun GalleryScreen(viewModel: MainViewModel) {
+fun GalleryScreen(viewModel: MainViewModel, onOpenDetail: (GalleryItem) -> Unit) {
     val context = LocalContext.current
     val items by viewModel.items.collectAsState()
     val scanning by viewModel.scanning.collectAsState()
@@ -125,9 +117,6 @@ fun GalleryScreen(viewModel: MainViewModel) {
     val queue by ConvertManager.state.collectAsState()
     val interrupted by ConvertManager.interrupted.collectAsState()
     val direction = settings.direction
-    val density = LocalDensity.current
-    val radiusPx = remember(density) { with(density) { 12.dp.toPx() } }
-    val backgroundArgb = MaterialTheme.colorScheme.background.toArgb()
 
     val imagePermission = GalleryPermission.imagePermission
     val videoPermission = GalleryPermission.videoPermission
@@ -513,9 +502,8 @@ fun GalleryScreen(viewModel: MainViewModel) {
                         items = visible,
                         selected = selected,
                         multiSelect = selected.isNotEmpty(),
-                        onToggle = { item -> viewModel.toggleSelection(item.key) },
-                        onOpenDetail = { item, bitmap ->
-                            DetailTransition.launch(context, item, bitmap, radiusPx, backgroundArgb)
+                        onClick = { item ->
+                            if (selected.isEmpty()) onOpenDetail(item) else viewModel.toggleSelection(item.key)
                         },
                         onLongClick = { item -> viewModel.toggleSelection(item.key) },
                     )
@@ -925,8 +913,7 @@ private fun GalleryGrid(
     items: List<GalleryItem>,
     selected: Set<String>,
     multiSelect: Boolean,
-    onToggle: (GalleryItem) -> Unit,
-    onOpenDetail: (GalleryItem, Bitmap?) -> Unit,
+    onClick: (GalleryItem) -> Unit,
     onLongClick: (GalleryItem) -> Unit,
 ) {
     LazyVerticalGrid(
@@ -941,8 +928,7 @@ private fun GalleryGrid(
                 item = item,
                 selected = item.key in selected,
                 multiSelect = multiSelect,
-                onToggle = { onToggle(item) },
-                onOpenDetail = { bitmap -> onOpenDetail(item, bitmap) },
+                onClick = { onClick(item) },
                 onLongClick = { onLongClick(item) },
             )
         }
@@ -955,21 +941,13 @@ private fun GalleryCell(
     item: GalleryItem,
     selected: Boolean,
     multiSelect: Boolean,
-    onToggle: () -> Unit,
-    onOpenDetail: (Bitmap?) -> Unit,
+    onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
     val context = LocalContext.current
-    val rootView = LocalView.current
-    val density = LocalDensity.current
-    val radiusPx = with(density) { 12.dp.toPx() }
-    val backgroundColor = MaterialTheme.colorScheme.background.toArgb()
     var bitmap by remember(item.key) { mutableStateOf<Bitmap?>(null) }
     LaunchedEffect(item.key) {
         bitmap = ThumbnailLoader.load(context, item.uri, item.item.file, 256)
-    }
-    DisposableEffect(item.key) {
-        onDispose { DetailTransition.removeSource(item.key) }
     }
     val flavor = item.item.flavor
     val selectionText = if (selected) stringResource(R.string.gallery_selected_state) else stringResource(R.string.gallery_unselected_state)
@@ -980,29 +958,12 @@ private fun GalleryCell(
             .aspectRatio(1f)
             .clip(MaterialTheme.shapes.medium)
             .background(MaterialTheme.colorScheme.surfaceVariant)
-            .onGloballyPositioned { coordinates ->
-                val bounds = coordinates.boundsInRoot()
-                DetailTransition.updateSource(
-                    key = item.key,
-                    relative = Rect(
-                        bounds.left.toInt(),
-                        bounds.top.toInt(),
-                        bounds.right.toInt(),
-                        bounds.bottom.toInt(),
-                    ),
-                    rootView = rootView,
-                    radiusPx = radiusPx,
-                    color = backgroundColor,
-                )
-            }
             .semantics {
                 this.selected = selected
                 this.stateDescription = selectionText
             }
             .combinedClickable(
-                onClick = {
-                    if (multiSelect) onToggle() else onOpenDetail(bitmap)
-                },
+                onClick = onClick,
                 onLongClick = onLongClick,
                 onClickLabel = clickLabel,
                 onLongClickLabel = longClickLabel,

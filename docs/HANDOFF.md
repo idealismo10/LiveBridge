@@ -5,8 +5,8 @@
 > 2026-12-20 晚：1.0 代码写完（合规、导航条适配、稳定性 / 性能 / 无障碍），真机验证情况见 §5。版本计划见 `docs/NEXT_VERSION.md`。
 > 2026-12-20：1.1 完成正式签名 + R8 + 联系邮箱，并按用户选择加入预测性返回、转换前兼容提示和
 > Baseline Profile，真机验证通过。其余候选功能排进 2.0。
-> 2026-12-20：2.0 完成系统照片选择器免权限导入、一镜到底（SharedViewKit）和上架材料，
-> 版本号 2.0（versionCode 8），真机验证通过；局域网互传及续传校验经用户决定延后到下一版本。
+> 2026-12-20：2.0 完成系统照片选择器免权限导入和上架材料，版本号 2.0（versionCode 8），真机验证通过；
+> 一镜到底（SharedViewKit）以及局域网互传及续传校验经用户决定延后到下一版本。
 > 一句话：把 vivo 老机型的实况照片和 XDR 照片转成国际标准格式（Motion Photo / Ultra HDR），让别的手机也能看。
 
 ## 1. 项目在哪
@@ -19,11 +19,10 @@
 | `docs/FINDINGS.md` | 实测字节级结构（vivo 尾块、标准格式参考、配对规则）——**先读这个** |
 | `docs/HDR_CALIBRATION.md` | HDR 标定：`G = 1 + maxGain × 蒙版值`，阈值 `maxGain > 0` |
 | `docs/UI_NOTES.md` | v0.1 界面重写的需求和完成情况 |
-| `docs/NEXT_VERSION.md` | **版本计划**：1.0 / 1.1 已实现的做法、2.0 候选功能的难度评估 |
+| `docs/NEXT_VERSION.md` | **版本计划**：1.0 / 1.1 / 2.0 已实现范围、延后版本的候选功能难度评估 |
 | `docs/PRIVACY.md`、`docs/TERMS.md` | 隐私政策和用户协议（App 内全文在 `res/values/strings_legal.xml`，三处同步；1.1 联系邮箱已填） |
 | `docs/RELEASE_2.0.md` | 2.0 功能范围、构建与真机验证结果、已知限制 |
 | `docs/STORE_LISTING.md`、`docs/THIRD_PARTY.md` | 2.0 应用商店上架材料、第三方组件许可 |
-| `app/libs/sharedview-kit-1.0.0.5.aar` | 一镜到底 SharedViewKit 闭源 AAR（设备不支持时降级） |
 | `tools/g.sh` | **唯一构建入口**（文件锁串行，手机内存只够一个 Gradle） |
 | `tools/wrap-buildtools.sh` | 给 x86_64 的 aapt2/zipalign 套 qemu（手机是 arm64） |
 | `env.sh` | JAVA_HOME / ANDROID_HOME / Gradle 路径 |
@@ -153,8 +152,9 @@ HDR 只单向（vivo → 标准），这是用户要求。
   交接文档在 `/sdcard/Download/DSH-Go/LiveBridge-1.1-交接/`。
 - 之前只含签名/R8 的中间 1.1（versionCode 3）和 versionCode 4/5/6 都已被 versionCode 7 取代，
   `v1.1` 标签已更新到最终提交。
-- 用户没选的候选功能（局域网互传、一镜到底、系统照片选择器、iPhone 实况、
-  传输中断续传和校验、应用商店上架）排进 2.0，难度评估见 `docs/NEXT_VERSION.md`。
+- 用户当时没选的候选功能（局域网互传、一镜到底、系统照片选择器、iPhone 实况、
+  传输中断续传和校验、应用商店上架）排进 2.0 考虑，难度评估见 `docs/NEXT_VERSION.md`；
+  最终 2.0 只做了系统照片选择器导入和上架材料，其余延后。
 
 #### Baseline Profile 重新采集步骤
 
@@ -182,12 +182,14 @@ HDR 只单向（vivo → 标准），这是用户要求。
 6. 重新 `tools/g.sh :app:assembleRelease`，安装后用 `dumpsys package dexopt` 确认
    `arm64: [status=speed-profile] [reason=install]`。
 
-### 2.0（2026-12-20，系统照片选择器 + 一镜到底 + 上架材料）
+### 2.0（2026-12-20，系统照片选择器 + 上架材料）
 
 - `versionCode = 8`、`versionName = "2.0"`；release 正式签名 + R8 构建通过，覆盖安装 1.1
   （同签名）成功；`v2.0` 标签在最终提交上。
-- 新增 `app/libs/sharedview-kit-1.0.0.5.aar`，依赖只有一个新增组件 SharedViewKit；
-  `NOTICE`、`docs/THIRD_PARTY.md` 已补署名与许可说明。
+- 2.0 没有新增第三方 SDK / 依赖；详情页仍保持 1.1 的 Compose 覆盖层（不做独立 Activity）。
+  一镜到底（SharedViewKit）曾在开发过程中接入并验证，用户收尾时决定放到下一版本，
+  2.0 最终包已移除 AAR、依赖、独立 `DetailActivity`/`DetailTransition` 和设置页转场状态；
+  `NOTICE` 只保留项目版权，`docs/THIRD_PARTY.md` 只列既有基础依赖。
 - **照片选择器导入**：
   - 相册页顶部「导入」按钮；无权限时权限说明页也有「从相册选择导入（无需授权）」。
   - 「从相册选择」用 `PickMultipleVisualMedia`（失败时退回 `OpenMultipleDocuments`），
@@ -201,38 +203,26 @@ HDR 只单向（vivo → 标准），这是用户要求。
     同一目录内行为不变。
   - 设置 → 隐私与数据 →「清除导入的文件」调用 `ImportStore.clear`，并让相册下次进入重新扫描
     （`MainViewModel.invalidateScan`）。
-- **一镜到底**：
-  - 详情页从 Compose 覆盖层拆成独立 `ui/detail/DetailActivity.kt`，`AppNavHost` 不再维护 detailKey。
-  - `ui/detail/DetailTransition.kt` 用 Bitmap 源调用 SharedViewKit：相册格子布局时登记屏幕/窗口 bounds，
-    点击时用 `ViewAnimationManager.makeViewAnimationOptions(bitmap, bounds, radius, bundle, listener)`，
-    返回时在 `finish()` 前 `overrideViewAnimationTransition` 刷新落点；设备不支持、KIT 返回 null、
-    源格子丢失或任何异常都会走普通跳转 / 淡出兜底。
-  - 设备支持时在 设置 → 关于 显示「页面转场：一镜到底（协议 N）」，不支持显示「普通转场」。
-  - 取消/返回后源格子仍保存在 `sources`（按 item key），Activity 销毁清 session；进程死亡/旋转时
-    DetailActivity 用 Intent 里的 jpg/video/uri 路径重建 ScanItem。
-  - 详情页原有的 `OnBackPressedCallback` / 预测性返回保留。
 - **合规**：
   - `docs/PRIVACY.md`、`docs/TERMS.md`、`res/values/strings_legal.xml` 更新到 2.0：
-    系统照片选择器/文件选择器导入、清除导入的文件、SharedViewKit、2.0 仍不联网、无网络权限。
+    系统照片选择器/文件选择器导入、清除导入的文件、2.0 仍不联网、无网络权限。
   - `ConsentState.CURRENT_VERSION` 1 → 2；升级安装后会重新显示同意页。
 - **上架材料**：`docs/STORE_LISTING.md`、`docs/THIRD_PARTY.md`、`docs/RELEASE_2.0.md`；
   应用商店尚未提交，账号/实名/资质/截图/提交由用户完成。
 - **真机验证（vivo X100s Pro，Android 17）**：
-  - 覆盖安装 2.0 后弹出新同意页；关于页显示版本 2.0、一镜到底（协议 100）；
-    完整扫描 1309 张 / 可转 671 张。
-  - 录屏确认详情页打开/返回有圆角卡片展开/收回动画；返回键、工具栏返回、左侧边缘返回手势均可关闭详情；
+  - 覆盖安装 2.0 后弹出新同意页；关于页显示版本 2.0；完整扫描 1309 张 / 可转 671 张。
+  - 详情页打开/返回、工具栏返回、系统返回键和左侧边缘返回手势均可正常关闭详情（1.1 的覆盖层方式）；
     在详情页转换一张成功，显示校验 4/4；测试记录与输出已删除。
   - 照片选择器导入单张 JPG 成功（1309 → 1310）；用系统文件选择器从 Download 测试目录全选导入
     同名 JPG+MP4 成功（1311 张 / 可转 672 张，识别为「实况 · HDR · vivo」）。
   - 在系统设置把权限改为「禁止」后：权限说明页可无权限导入，导入后显示「共 1 张 · 可转 1 张」和
     「未授权读取相册，只显示导入的照片」；恢复完整权限后相册数量正确恢复。
   - 设置 →「清除导入的文件」删除导入副本并重新扫描回 1309 张 / 671 张；测试结束后已清理。
-- **未验证**：Android 10、无系统照片选择器的设备、SharedViewKit 不支持的设备/其它品牌、
-  横竖屏/深色/大字体/快速连点/返回中断、多文件（>2）/取消/超大文件/存储不足、
+- **未验证**：Android 10、无系统照片选择器的设备、多文件（>2）/取消/超大文件/存储不足、
   没有 Google Play 服务的设备、完整批量回归；Baseline Profile 仍是 1.1 采集，2.0 未重采。
   详见 `docs/RELEASE_2.0.md`。
-- `docs/NEXT_VERSION.md` 已补记 2.0 已选功能和延后项；局域网互传（LocalSend 兼容）与续传校验
-  按用户决定排到下一版本，草稿仍在 `/root/workspace/tmp/share-draft/`（未进 git、未编译）。
+- `docs/NEXT_VERSION.md` 已补记 2.0 已选功能和延后项；一镜到底（SharedViewKit）与局域网互传（LocalSend 兼容）
+  及续传校验按用户决定排到下一版本（互传草稿仍在 `/root/workspace/tmp/share-draft/`，未进 git、未编译）。
 
 ### v0.1
 

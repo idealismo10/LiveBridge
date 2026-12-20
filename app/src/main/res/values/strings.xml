@@ -186,7 +186,4 @@
     <string name="settings_about">关于</string>
     <string name="settings_about_desc">把 vivo X100s Pro 的实况 / XDR 照片转成国际标准格式：Motion Photo、Ultra HDR 以及两者组合。转换在本地完成。</string>
     <string name="settings_version">版本 %1$s</string>
-    <string name="settings_about_transition">页面转场：%1$s</string>
-    <string name="settings_transition_oneshot">一镜到底（协议 %1$d）</string>
-    <string name="settings_transition_plain">普通转场</string>
 </resources>

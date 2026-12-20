@@ -69,7 +69,6 @@ import com.livebridge.hdr.platform.ExitKind
 import com.livebridge.hdr.platform.ExitRecord
 import com.livebridge.hdr.ui.legal.LegalDoc
 import com.livebridge.hdr.ui.legal.LegalDocumentScreen
-import com.livebridge.hdr.ui.detail.DetailTransition
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -642,19 +641,6 @@ private fun AboutCard() {
         Spacer(Modifier.height(4.dp))
         Text(
             stringResource(R.string.settings_version, version ?: "-"),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(4.dp))
-        Text(
-            stringResource(
-                R.string.settings_about_transition,
-                if (DetailTransition.isSupported) {
-                    stringResource(R.string.settings_transition_oneshot, DetailTransition.protocol)
-                } else {
-                    stringResource(R.string.settings_transition_plain)
-                },
-            ),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
