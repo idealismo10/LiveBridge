@@ -143,7 +143,7 @@ vivo 实况和 XDR 照片本地转为 Motion Photo / Ultra HDR，支持免权限
 ### 法务与隐私合规
 
 - [x] `docs/PRIVACY.md`、`docs/TERMS.md`、`app/src/main/res/values/strings_legal.xml` 更新到 2.0.1、更新日期 2026-12-20；补充 INTERNET 权限、检查更新（仅主动点击、HTTPS GET Gitee 公开 API、不携带照片/账号）和完全离线模式；同意版本由 2 升到 3。
-- [ ] 隐私政策 / 用户协议链接公开可访问：需在推送后确认 GitHub 和 Gitee 镜像 raw 内容为 2.0.1（2.0 版本曾确认），分支 `main` 和路径 `docs/PRIVACY.md`、`docs/TERMS.md` 正确。
+- [x] 隐私政策 / 用户协议链接公开可访问：推送后已确认 GitHub 和 Gitee 镜像 raw 内容为 2.0.1，分支 `main` 和路径 `docs/PRIVACY.md`、`docs/TERMS.md` 正确；`docs/ADVANCED.md` 镜像同样可访问。
 - [ ] 各商店隐私合规表单按实际填写：无账号、无广告、不收集或上传个人信息；**声明 INTERNET 权限仅用于用户主动检查更新**；照片和视频仅在本地处理；可开启完全离线模式；崩溃日志仅本地保存；未接入第三方统计 / 广告 / 数据分析 SDK；Gitee 作为检查更新使用的第三方服务按商店要求披露。
 - [x] 第三方许可与署名：2.0.1 未新增第三方 SDK，根目录 `NOTICE` 保持项目版权；既有依赖许可详见 `docs/THIRD_PARTY.md`。
 - [ ] 软著、APP 备案 / ICP 备案等资质按各商店和监管要求确认并办理（需用户操作）。
