@@ -14,7 +14,8 @@
 > HDR 判定阈值不生效；版本号 2.0.1（versionCode 10），同意版本 2 → 3，真机验证通过。
 > 2026-12-20 晚：2.1 完成应用内「分享」、实况长按预览、系统分享菜单接收（单文件自动找
 > 同名 JPG/MP4，按实况 ID 兜底）和分享导入后的「分享」转换界面；版本号 2.1（versionCode 11），
-> 同意版本 3 → 4；已真机验证系统相册分享导入，黑屏/分享面板上下文的最终修复待用户复测。
+> 同意版本 3 → 4；系统相册分享导入已验证，但用户复测长按预览仍全黑、悬浮小窗分享面板
+> 仍在小窗后面，`v2.1` 标签暂未打；新对话修复并实现新转换目标选项。
 > 一句话：把 vivo 老机型的实况照片和 XDR 照片转成国际标准格式（Motion Photo / Ultra HDR），让别的手机也能看。
 
 ## 1. 项目在哪
@@ -201,12 +202,14 @@ vivo XDR 只单向（vivo → 标准），不生成 vivo XDR；公版 Ultra HDR 
 - **应用内分享**：详情页转换结果区与记录页每条记录新增「分享」；`MediaOutput.shareIntent`
   用 MediaStore 输出 URI + 临时读权限，单文件 `ACTION_SEND`、JPG+MP4 双文件
   `ACTION_SEND_MULTIPLE`，不需要 FileProvider。分享面板由当前 Activity 上下文启动
-  （`MainViewModel.shareOutputs(outputs, host)`），避免悬浮窗口模式下 chooser 落在应用窗口后面。
+  （`MainViewModel.shareOutputs(outputs, host)`）；**用户复测：全屏模式正常，但悬浮小窗模式下
+  chooser 仍落在应用小窗后面（未解决）**。
 - **实况长按预览**：`ui/detail/LivePhotoPreview.kt` + `DetailScreen`；vivo 实况播放配对 MP4，
   公版 Motion Photo 用 core 新方法 `LiveBridge.extractVideoTo` 流式提取到
   `cache/live_preview/` 后播放；`livePhotoLongPress` 用 pointerInput 监听约 0.4 秒长按，
   松手或翻页器接管时停止；不消费滑动事件，水平翻页仍可用；播放时窗口临时切回默认色彩模式，
-  结束后恢复，修复 HDR 窗口模式下视频 Surface 黑屏；退出详情/切换预览页/自绘清理时释放。
+  结束后恢复；退出详情/切换预览页/自绘清理时释放。**用户复测：整个按住期间 SDR 和 HDR
+  页都还是黑屏，说明不是 HDR 色彩模式导致；下一轮需换播放器/视图方案继续排查。**
 - **系统分享菜单接收**：MainActivity 增加 `ACTION_SEND` / `ACTION_SEND_MULTIPLE`
   （`image/*`、`video/*`）intent-filter；`ShareInbox` 暂存 URI，同意隐私政策后由 AppNavHost
   导入。`SharedMediaResolver` 按同目录同名找配套 JPG/MP4（无相对路径时全局唯一命中）；
@@ -223,11 +226,17 @@ vivo XDR 只单向（vivo → 标准），不生成 vivo XDR；公版 Ultra HDR 
   - vivo 相册分享一张动态照片到本 App：Toast「已导入 2 个文件」，自动切到「分享」筛选，
     该照片选中、底部显示「已选 1 张 · 可转 1 张 / 转换 1 张」。
   - 冷启动 `file://` 单文件分享意图：自动补出同名 MP4，导入 2 个文件并进入「分享」筛选。
-  - 之前已复现长按时预览黑屏；最终 CL 已改为播放时退出 HDR 窗口色彩模式，并改为 Activity
-    上下文启动分享 chooser，**以用户复测结果为准**。
-- **未验证**：黑屏修复后的最终长按播放、应用内分享面板在正常全屏/悬浮窗口下的显示、
-  「补选实况视频」缺视频场景、其他分享来源（微信/QQ/文件管理器）、Android 10 / 部分授权边界。
-  详见 `docs/RELEASE_2.1.md`。
+  - **用户复测（2026-12-20 晚）**：长按预览整个按住期间仍全黑（SDR/HDR 都是）；应用内分享
+    全屏正常、悬浮小窗模式分享面板仍在应用小窗后面；系统相册分享接收用户确认没问题。
+    以上黑屏/小窗问题未解决，`v2.1` 标签未打。
+- **后续任务（详见 `docs/NEXT_SESSION_PROMPT.md`）**：
+  1. 修复长按预览黑屏：重点换 `MediaPlayer + TextureView` 或其它能确认首帧渲染的方案，
+     不要再只改 HDR 色彩模式；同时验证 vivo 配对 MP4 与公版内嵌视频。
+  2. 处理悬浮小窗模式应用内分享面板层级（或确认系统限制/自定义兜底）。
+  3. 新需求：vivo 实况+XDR 转 vivo 实况+Ultra HDR（双文件保留 vivo 配对，JPG 标准 Ultra HDR），
+     并把目标选项做细；先和用户确认目标清单。
+- **未验证**：「补选实况视频」缺视频场景、其他分享来源（微信/QQ/文件管理器）、Android 10 /
+  部分授权边界。详见 `docs/RELEASE_2.1.md`。
 
 ### 2.0.1（2026-12-20，排序 + 检查更新 + 离线模式 + 高级说明）
 

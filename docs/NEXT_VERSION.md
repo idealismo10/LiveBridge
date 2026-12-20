@@ -7,8 +7,9 @@
 > 「预测性返回手势 + 转换前兼容提示 + Baseline Profile」；没选中的功能排进 2.0。
 > 2026-12-20 晚：2.0.1 已实现：相册排序、检查更新与完全离线模式、高级功能说明链接、
 > HDR 判定阈值修复和新固件扫描修复；详见下面 2.0.1 小节。
-> 2026-12-20 晚：2.1 代码已实现并覆盖安装（当前版本 2.1，versionCode 11）；系统相册分享已验证，长按预览黑屏修复与应用内分享面板上下文待用户复测；
-> 范围见下面 2.1 小节。
+> 2026-12-20 晚：2.1 代码已实现并覆盖安装（当前版本 2.1，versionCode 11，未打标签/未发布）；
+> 系统相册分享已验证，但用户复测长按预览仍全程黑屏、悬浮小窗分享面板仍被遮挡；
+> 下一轮修复并实现新需求（vivo livephoto+XDR → vivo livephoto+Ultra HDR，目标选项细分）。
 
 ## 1.0 已实现（2026-12-20）
 
@@ -100,9 +101,9 @@
 - **测试与依赖**：core 测试从 20 个增加到 24 个，全部通过；2.0.1 未新增第三方 SDK。
 - **版本号约定**：以后每次更新至少递增 0.01（或 0.001）来体现更新，并同步 `versionCode`。
 
-## 2.1 开发内容（进行中/已实现待真机验证）
+## 2.1 开发内容（进行中，未发布，用户复测发现遗留问题）
 
-当前版本 **2.1**（`versionCode = 11`、`versionName = "2.1"`），2.0.1 已发布。2.1 已覆盖安装到 vivo X100s Pro；core 25 个测试通过、debug / release 构建通过；vivo 相册分享单文件到本 App 已实测会导入 2 个文件并进入「分享」筛选。长按预览黑屏修复（播放时退出 HDR 窗口色彩模式）和应用内分享由 Activity 上下文启动的最终包仍待用户复测；最新验证结果以 `docs/HANDOFF.md`、`docs/RELEASE_2.1.md` 为准。
+当前版本 **2.1**（`versionCode = 11`、`versionName = "2.1"`），2.0.1 已发布。2.1 已覆盖安装到 vivo X100s Pro，但**未打 `v2.1` 标签、未发布**；core 25 个测试通过、debug / release 构建通过。vivo 相册分享单文件到本 App 已实测会导入 2 个文件并进入「分享」筛选。**用户复测（2026-12-20 晚）：长按预览整个按住期间仍黑屏（SDR/HDR 都是）；应用内分享全屏正常、悬浮小窗模式下分享面板仍在应用小窗后面；系统分享接收确认没问题。**详见 `docs/NEXT_SESSION_PROMPT.md` 的“最新用户复测与下一轮任务”。
 
 - **应用内「分享」**：详情页转换结果区和记录页每条记录新增「分享」，用 Android 系统分享菜单（`Intent.createChooser`）分享输出文件；单文件用 `ACTION_SEND`，JPG + MP4 双文件用 `ACTION_SEND_MULTIPLE`；通过 MediaStore 输出 URI + 临时读权限，不需要 FileProvider 或新权限。
 - **实况照片预览**：详情页预览区长按预览（按住播放、松手停止）；vivo 实况直接播放配对 MP4，公版 Motion Photo / Ultra HDR Motion 用 core 新增的 `LiveBridge.extractVideoTo` 把内嵌视频流式提取到应用缓存 `cache/live_preview/` 后再播放；系统 VideoView 播放，退出详情或切换预览页自动停止；「清除记录和缓存」同时清理 `live_preview`。不新增依赖。
@@ -110,6 +111,10 @@
 - **补选实况视频**：单文件找到同名配套失败时，详情页对导入的 vivo 实况 JPG 显示「补选实况视频」；点「选择 MP4」用系统文件选择器选同名 MP4，用 `MediaImporter.importTo` 直接复制到与 JPG 同目录同 base 的 `.mp4` 路径（绕开 `ImportStore.allocate` 的冲突后缀，否则配不上），再重新扫描并刷新详情。找不到 / 没权限时才出现这个入口。
 - **合规 / 同意版本**：同意版本从 3 升到 4（新增分享导入 / 应用内分享的数据处理场景；升级到 2.1 需重新同意）；2.1 没有新增权限（2.0.1 已有 `INTERNET`，仅检查更新），没有新增第三方 SDK；网络行为不变，仍可完全离线。
 - **测试与新增文件**：core 测试从 24 个增加到 25 个（新增 `extractVideoToFile`）；新增 `data/ShareInbox.kt`、`data/SharedMediaResolver.kt`、`data/SharedMediaCompleter.kt`、`ui/detail/LivePhotoPreview.kt`；修改了 MainActivity / AndroidManifest / AppNavHost / MainViewModel / MediaImporter / MediaOutput / DetailScreen / HistoryScreen / ConsentScreen 等。
+- **下一轮待办 / 新需求**：
+  - 修复长按预览黑屏（不要再只改 HDR 色彩模式，重点换/排查 `MediaPlayer + TextureView` 等视图方案）。
+  - 解决或确认悬浮小窗模式下应用内分享面板被遮挡的问题。
+  - 新需求：把 vivo livephoto + vivoXDR 的动图转为 vivo livephoto + Ultra HDR（保留 vivo 双文件实况配对，JPG 使用标准 Ultra HDR 增益图），并把转换目标选项做细；先和用户确认目标清单与命名。
 
 ## 2.0 延后 / 后续版本候选（选型与难度评估）
 

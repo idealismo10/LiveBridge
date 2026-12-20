@@ -8,9 +8,21 @@
 1.1（2026-12-20）已发布（标签 v1.1）：正式签名 + R8 + 联系邮箱、预测性返回、转换前兼容提示、Baseline Profile。
 2.0（2026-12-20，标签 v2.0）：系统照片选择器免权限导入 + 应用商店上架材料；versionCode = 9。包含修复：公版 HDR 实况转 vivo 双文件保留原 Ultra HDR 增益图。真机验证见 docs/RELEASE_2.0.md。
 2.0.1（已发布，versionCode = 10，versionName "2.0.1"）：相册排序、设置 → 高级 的「高级功能说明」链接（docs/ADVANCED.md）、设置 → 关于 文案重写、应用内「检查更新」、完全离线模式、隐私政策/协议更新到 2.0.1（同意版本 2 → 3）、新固件 vivo 原片 version=2200 误判修复、HDR 判定阈值（maxGain）修复。新增 INTERNET 权限（仅检查更新），可完全离线；未新增第三方 SDK。2.0.1 的真机验证记录见 docs/RELEASE_2.0.1.md。
-2.1（当前版本，versionCode = 11，versionName "2.1"）：应用内「分享」（详情页转换结果区 / 记录页）、实况照片预览播放、从系统分享菜单接收 JPG / MP4（单文件自动找同名配套、找不到时详情页「补选实况视频」）、隐私政策/协议更新到 2.1（同意版本 3 → 4）。2.1 没有新增权限（INTERNET 仍仅检查更新）、没有新增第三方 SDK，网络行为不变、仍可完全离线。当前 core 25 个测试通过、debug / release 构建通过；2.1 已覆盖安装，vivo 相册单文件分享已验证会导入 2 个文件并进入「分享」筛选；长按预览黑屏修复和应用内分享面板上下文的最终包待用户复测。最新验证结果以 docs/HANDOFF.md、docs/RELEASE_2.1.md 为准，**不要把待复测项写成已通过**。
+2.1（当前版本，versionCode = 11，versionName "2.1"，**尚未打 v2.1 标签、未发布**）：应用内「分享」（详情页转换结果区 / 记录页）、实况照片长按预览、从系统分享菜单接收 JPG / MP4（单文件自动找同名配套、找不到时详情页「补选实况视频」）、分享导入后进入「分享」筛选转换界面、隐私政策/协议更新到 2.1（同意版本 3 → 4）。2.1 没有新增权限（INTERNET 仍仅检查更新）、没有新增第三方 SDK，网络行为不变、仍可完全离线。当前 core 25 个测试通过、debug / release 构建通过；2.1 已覆盖安装，系统相册分享接收已验证可用。**用户复测发现两个未解决问题：长按预览全程黑屏（SDR/HDR 都是，之前的退出 HDR 色彩模式修复无效）；应用内分享在悬浮小窗模式下分享面板仍在应用窗口后面（全屏正常）。**另外用户提出新需求：把 vivo livephoto + vivoXDR 的动图转为 vivo livephoto + Ultra HDR，转换目标选项要更细分。详见下方“最新用户复测与下一轮任务”。
 
 用户明确决定：一镜到底（SharedViewKit）和局域网互传（LocalSend 兼容）及续传/校验延后，2.0 最终包没有这些功能、没有网络权限、没有新增第三方 SDK（历史事实；2.0.1 起新增检查更新和 INTERNET 权限）。
+
+## 最新用户复测与下一轮任务（2026-12-20 晚，主代理必须在新对话处理）
+
+用户已在真机复测安装在手机上的 2.1 APK（SHA-256 `e8bdbfd7b0e3dd8e5b0da443d4c07ad831639310a6e6c74a24d82e063edbe186`），结果：
+
+1. **实况长按预览：整个按住期间一直黑屏，SDR 原图页和 HDR 效果页都是。** 之前把视频播放时窗口切回默认色彩模式并提前 `start()` 的修复没有解决问题。不要把它归因于性能：视频只有 2 秒、1080p H.264（5 MB，yuvj420p 全范围），系统自带播放器能正常播放。下一步重点排查播放器/视图层：考虑把 `VideoView`（SurfaceView）换成 `MediaPlayer + TextureView`（或其它能确认首帧已渲染的实现），并在 onPrepared / onError / 首帧渲染时记录状态（可临时写到 App 私有文件或用界面提示，不要依赖 logcat）；需同时验证 vivo 配对 MP4 与公版内嵌视频提取后播放、松手/切页/退出释放、SDR/HDR 两个页签。保持现有“长按预览实况”交互和无需新依赖的约束。
+2. **应用内分享：全屏模式下正常弹出系统分享面板；悬浮小窗模式下分享面板仍落在应用小窗后面。** 现有实现已由 Activity 上下文调用 `Intent.createChooser` 且不加 `FLAG_ACTIVITY_NEW_TASK`，仍无法覆盖自由小窗。需要决定方案：尝试其它启动方式/flag，或设计应用内分享面板兜底，或与用户确认作为系统小窗限制接受（不要默默跳过）。全屏行为必须保持。
+3. **系统分享菜单接收用户已确认没问题**：vivo 相册分享动态照片会导入 2 个文件并进入「分享」筛选；保持现有 `ShareInbox` + `SharedMediaResolver` + `SharedMediaCompleter` + `showShared` 流程。
+4. **新功能需求（用户原话）**：“应当可以把 vivo livephoto+vivoXDR 的动图转为 vivo livephoto+Ultra HDR，选项应更为细分，要进一步考虑用户需求。”
+   - 需要把 vivo 实况 + XDR 的 **双文件（JPG+MP4）** 转成 **仍保留 vivo 实况配对（JPG+MP4），但 JPG 是标准 Ultra HDR（ISO 21496-1 增益图）** 的目标。技术上可参考现有 `Converter.reverseToVivoPair` / 正向 `GainMap.synthesize`：主图熵编码原样、重建标准 XMP/MPF（Primary+GainMap）、用 vivo 高光蒙版合成 Ultra HDR 增益图，然后追加 vivo 最小实况尾块（必要时沿用 MP4 的 28 字符实况 ID；MP4 原样保留），输出同名 `.jpg` + `.mp4`。需要设计新 `Target`（例如 `VIVO_PAIR_ULTRA_HDR`/命名自定）、`ScanItem` 目标判定、转换/校验/历史/详情 UI 支持，并加 core 测试与真机验证（vivo 相册是否仍识别为实况、标准 Ultra HDR 设备能否看到 HDR）。
+   - “选项更细分”：当前只有 `Direction`（vivo→公版 / 公版→vivo）且 `targetFor` 自动决定目标；需要改成/增加更明确的目标选择（按源类型提供可选目标）。建议候选：vivo 实况+XDR → ① 公版 Ultra HDR 实况单文件（现状）② vivo 实况+Ultra HDR 双文件（新需求）③ 仅 Ultra HDR 静态图；vivo 实况无 XDR → Motion Photo 单文件 / 其它合理目标；vivo XDR 静态 → Ultra HDR；公版 Motion Photo / Ultra HDR 实况 → vivo 双文件（保留 Ultra HDR）等。先和用户确认目标清单/命名/默认值，再实现 UI（考虑批量混合选择时如何展示与选择）。
+5. 新对话完成上述修复/功能后：跑 `core:test`、debug/release 构建、安装并**给出清晰的用户测试步骤**（用户明确说“测试由我实操，我测试的效率更高，你给我下命令就行”，不要反复替用户操作界面测试）；用户确认后再打 `v2.1` 标签（或按用户确认的版本号）并更新文档/Release。
 
 ## 环境
 
@@ -29,7 +41,7 @@
 
 ## 2.1 交接要点（2.0.1 保留内容一并列出）
 
-1. **版本 / 签名**：当前 `versionName = "2.1"`、`versionCode = 11`；正式签名密钥备份在 `/sdcard/Download/DSH-Go/LiveBridge-signing/`，`signing.properties` 不入库；release 包在 `app/build/outputs/apk/release/app-release.apk`，发布 APK 文件名预计为 `LiveBridge-2.1-release.apk`（保存位置、SHA-256 由主代理构建后补充）。2.0.1 的发布包（`LiveBridge-2.0.1-release.apk`）与 2.0 的包（`/sdcard/Download/DSH-Go/LiveBridge-2.0-release.apk`，SHA-256 见交接目录 `2.0-release-SHA256.txt`）为历史版本。版本号约定：以后每次更新至少递增 0.01（或 0.001）来体现更新，并同步 `versionCode`。
+1. **版本 / 签名**：当前 `versionName = "2.1"`、`versionCode = 11`（尚未打 `v2.1` 标签、未发布）；正式签名密钥备份在 `/sdcard/Download/DSH-Go/LiveBridge-signing/`，`signing.properties` 不入库；release 包在 `app/build/outputs/apk/release/app-release.apk`，当前已安装 APK 为 `/sdcard/Download/DSH-Go/LiveBridge-2.1-release.apk`（SHA-256 `e8bdbfd7b0e3dd8e5b0da443d4c07ad831639310a6e6c74a24d82e063edbe186`）。2.0.1 的发布包（`LiveBridge-2.0.1-release.apk`）与 2.0 的包（`/sdcard/Download/DSH-Go/LiveBridge-2.0-release.apk`，SHA-256 见交接目录 `2.0-release-SHA256.txt`）为历史版本。版本号约定：以后每次更新至少递增 0.01（或 0.001）来体现更新，并同步 `versionCode`。
 2. **相册排序**：`data/GallerySort.kt`（时间优先取文件名里的相机时间戳，取不到用文件修改时间；名称 / 大小比较器）；`AppSettings.sort` 持久化，默认 `TIME_DESC`；相册页顶部「排序」下拉（`GalleryScreen`）支持时间 / 名称 / 大小共 6 种。
 3. **检查更新与网络权限**：`data/UpdateChecker.kt` 只在用户主动点击时用 HTTPS GET 访问 `https://gitee.com/api/v5/repos/idealismo10/LiveBridge/releases/latest`，解析最新发行版并用 `VersionCompare` 与当前版本比较；有新版时弹窗可跳转 Gitee 下载 APK（优先 assets 里的 APK）或发行版页面。`AndroidManifest.xml` 新增 `INTERNET` 权限；不发送照片、账号等用户数据，除主动点击外不发起网络请求。
 4. **完全离线模式**：`AppSettings.offlineMode`（默认关闭）+ 设置 → 关于 的开关；开启后不发起任何网络请求，「检查更新」不可用（`UpdateRow` 禁用）。检查更新入口在设置 → 关于。
@@ -48,15 +60,17 @@
 
 ## 验证状态
 
-- 2.1 的构建、安装、升级和真机验证由主代理补充；**最新验证结果以 docs/HANDOFF.md、docs/RELEASE_2.1.md 为准**，不要虚构或据本文档推断已通过。当前已知：core 25 个测试通过、debug / release 构建通过；2.1 已覆盖安装，vivo 相册单文件分享已验证导入 2 个文件并进入「分享」筛选；长按预览黑屏修复和应用内分享面板上下文待用户复测。
+- 2.1 已覆盖安装到用户手机；core 25 个测试通过、debug / release 构建通过；系统相册分享接收已验证可用（导入 2 个文件并进入「分享」筛选）。**用户复测未通过项**：长按预览全程黑屏（SDR/HDR 都是）；应用内分享在悬浮小窗模式下分享面板在应用小窗后面（全屏正常）。以 `docs/HANDOFF.md`、`docs/RELEASE_2.1.md` 为准，不要把未解决项写成已通过。
 - 2.0.1 的真机验证记录见 docs/RELEASE_2.0.1.md（历史）。
 - 2.0 历史真机验证记录见 docs/RELEASE_2.0.md（覆盖安装 1.1、重新同意、关于页版本、完整扫描、详情页打开/返回、照片选择器导入、清除导入文件、公版 HDR 实况反向转换等）。
-- 2.1 待验证项：真机安装 / 覆盖升级（2.0.1 → 2.1）、升级后重新同意（版本 4）、应用内分享（单文件 / JPG+MP4 双文件、系统分享菜单）、实况预览播放（vivo 配对 MP4 与公版 Motion Photo / Ultra HDR Motion 提取缓存、退出 / 切换停止、「清除记录和缓存」清理 `live_preview`）、系统分享接收（单张 JPG 自动找同名 MP4 / 单张 MP4 自动找同名 JPG、无相对路径时按文件名唯一命中、只有视频无 JPG 时提示）、补选实况视频（选择同名 MP4 复制到同目录同 base、重新扫描刷新、无入口条件）。
+- 2.1 剩余待验证 / 待修：长按预览黑屏（重点，见上）、悬浮小窗模式下应用内分享面板层级；已验：覆盖安装、同意版本 4、系统相册单文件分享自动补齐同名 MP4 并进入「分享」筛选、应用内分享全屏模式。补选实况视频缺视频路径、其它分享来源、Android 10 / 部分授权边界仍待验证。
 - 2.0.1 既有待验证 / 补验项：相册排序（各方式、持久化、时间优先文件名时间戳）、检查更新（有新版 / 已是最新 / 失败 / 跳转下载）、完全离线模式（不联网且检查更新不可用）、升级后重新同意（版本 3）、新固件 vivo 原片 `version=2200` 的识别与相册编辑副本跳过、`scan_cache_v2.json` 强制重扫、HDR 判定阈值（maxGain）生效及 `maxGain ≤ 0` 不算 HDR。
 - 既有未验证 / 待办：Android 10、无系统照片选择器 / GMS 的设备、多文件 / 取消 / 超大文件 / 存储不足、全新安装首启同意、完整批量回归；Baseline Profile 仍是 1.1 采集的，2.0 / 2.0.1 未重采；应用商店尚未提交，截图 / 宣传图未拍，账号 / 实名 / 软著备案 / 提交由用户完成。详见 docs/RELEASE_2.0.md 与 docs/HANDOFF.md。
 
 ## 下一版本候选
 
+- **新需求：转换目标细分 + vivo livephoto+XDR → vivo livephoto+Ultra HDR**（用户 2026-12-20 晚提出，下一轮优先）：保留 vivo 双文件实况配对，同时把 JPG 换成标准 Ultra HDR 增益图；并把当前“方向切换 + 自动目标”扩展为可按源类型选择更细目标。详见上方“最新用户复测与下一轮任务”第 4 条。
+- **2.1 遗留修复（下一轮最优先）**：实况长按预览黑屏（改用/排查 TextureView+MediaPlayer 等，不要再只改 HDR 色彩模式）；悬浮小窗模式下应用内分享面板被小窗遮住（全屏正常）。
 - 一镜到底（SharedViewKit）：用户已明确延后。2.0 开发时验证过 Demo/AAR（app/libs/sharedview-kit-1.0.0.5.aar，参考 `/root/workspace/tmp/SharedViewDemo/`），协议 100；AAR 是闭源，R8 规则随 AAR，需要重新接入并评估设备回退。不要以为 2.0 / 2.0.1 最终包含它。
 - 局域网互传（LocalSend 兼容）+ 传输续传与 SHA-256 校验：用户已明确延后；草稿在 `/root/workspace/tmp/share-draft/`（未进 git、未编译，约 1600 行，需要 NanoHTTPD/OkHttp/BouncyCastle、INTERNET/组播权限和前台服务，隐私政策需重新同意）。不要以为 2.0 / 2.0.1 已做。
 - iPhone 实况（HEIC+MOV）导入/导出（未选）。
@@ -71,8 +85,9 @@
 - 有蒙版就完全按蒙版算，蒙版 = 0 就是不提亮；不要把「蒙版 = 0」当成「没有蒙版」。
 - 改完 core 跑 `tools/g.sh :core:test`（25 个测试必须全过）。
 - 每改一处都要在真机上验证到「用户能看见的结果」，不要只看编译通过或日志。
+- **用户最新偏好：测试由用户实操**（用户原话“测试由我实操吧，我测试的效率更高，你给我下命令就行”）。改完、构建并覆盖安装后，给用户清晰的测试步骤和预期结果，等用户反馈；不要自己反复用 mcp 点击/分享/长按刷测试。必要的构建检查、安装和读取用户主动给出的复测结果可以做。
 - 验证权限流程时别用 `pm grant / pm revoke` 改权限，走界面。
 - 改完提交并推到 GitHub 和 Gitee（远端 `origin` / `gitee`；Gitee 走 HTTPS + `~/.git-credentials`，GitHub 走 `~/.ssh/config` 里的密钥）。
 - 2.1 没有新增第三方 SDK；后续若重新接入 SharedViewKit，注意其闭源 AAR 的 R8 consumer 规则。
-- 2.0 已验证的提交/标签：`main` 最新提交（标签 `v2.0`）；2.0.1 发布后打 `v2.0.1` 标签。2.1 发布前需完成真机验证，完成后打 `v2.1` 标签并更新 versionCode / versionName 和文档（版本号约定：每次更新至少递增 0.01 或 0.001，并同步 `versionCode`）。不要把未完成的真机验证写成已通过。
+- 2.0 已验证的提交/标签：`v2.0`；2.0.1 已发布，标签 `v2.0.1`。当前 `main` 最新提交是 2.1（提交 `288f88d` 加文档更新），**v2.1 标签尚未打、尚未发布**；新对话修完用户复测问题后再打 `v2.1`。如果直接给用户安装的新构建算一次更新，按用户约定版本号要递增（如 2.1.1，并同步 `versionCode`），先和用户确认。不要把未完成的真机验证写成已通过。
 - 写文档和法务文本时区分历史与现状：2.0 的「不联网、无网络权限」是历史事实；2.0.1 起有 INTERNET 权限（仅主动检查更新），可开启完全离线模式；2.1 没有新增权限，同意版本为 4。
