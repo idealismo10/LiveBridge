@@ -3,6 +3,7 @@
 > 2026-12-13 · vivo X100s Pro 上开发（无电脑，proot Ubuntu 本机编译）
 > 2026-12-20 更新：界面重写完成，v0.1 可用。
 > 2026-12-20 晚：1.0 代码写完（合规、导航条适配、稳定性 / 性能 / 无障碍），真机验证情况见 §5。版本计划见 `docs/NEXT_VERSION.md`。
+> 2026-12-20：1.1 完成正式签名 + R8 + 联系邮箱，真机验证通过。其余 1.1 候选功能等用户挑选。
 > 一句话：把 vivo 老机型的实况照片和 XDR 照片转成国际标准格式（Motion Photo / Ultra HDR），让别的手机也能看。
 
 ## 1. 项目在哪
@@ -15,8 +16,8 @@
 | `docs/FINDINGS.md` | 实测字节级结构（vivo 尾块、标准格式参考、配对规则）——**先读这个** |
 | `docs/HDR_CALIBRATION.md` | HDR 标定：`G = 1 + maxGain × 蒙版值`，阈值 `maxGain > 0` |
 | `docs/UI_NOTES.md` | v0.1 界面重写的需求和完成情况 |
-| `docs/NEXT_VERSION.md` | **版本计划**：1.0 已实现的做法、1.1 待办（局域网互传、一镜到底、预测性返回、照片选择器、签名上架） |
-| `docs/PRIVACY.md`、`docs/TERMS.md` | 隐私政策和用户协议（App 内全文在 `res/values/strings_legal.xml`，三处同步；联系邮箱还是占位符） |
+| `docs/NEXT_VERSION.md` | **版本计划**：1.0 / 1.1 已实现的做法、剩余候选功能的难度评估（等用户挑选进 1.1 或 2.0） |
+| `docs/PRIVACY.md`、`docs/TERMS.md` | 隐私政策和用户协议（App 内全文在 `res/values/strings_legal.xml`，三处同步；1.1 联系邮箱已填） |
 | `tools/g.sh` | **唯一构建入口**（文件锁串行，手机内存只够一个 Gradle） |
 | `tools/wrap-buildtools.sh` | 给 x86_64 的 aapt2/zipalign 套 qemu（手机是 arm64） |
 | `env.sh` | JAVA_HOME / ANDROID_HOME / Gradle 路径 |
@@ -32,8 +33,13 @@
 cd /root/workspace/LiveBridge
 tools/g.sh :core:test              # 19 个测试，约 15 秒
 tools/g.sh :app:assembleDebug      # 出 APK，约 20–60 秒
+tools/g.sh :app:assembleRelease    # 正式签名 + R8，输出 app/build/outputs/apk/release/app-release.apk
 cp app/build/outputs/apk/debug/app-debug.apk /sdcard/Download/DSH-Go/LiveBridge-debug.apk
 ```
+
+正式签名读取工程根目录 `signing.properties`（不入库，见 `.gitignore`）；密钥备份在
+`/sdcard/Download/DSH-Go/LiveBridge-signing/`。没有该配置时 release 仍可构建，但产物未签名。
+R8 mapping 在 `app/build/outputs/mapping/release/mapping.txt`，不要提交。
 
 安装（Shizuku 已连，shell 身份读不了 /sdcard 的 FUSE 文件，要先拷到 /data/local/tmp）：
 ```
@@ -96,8 +102,30 @@ HDR 只单向（vivo → 标准），这是用户要求。
   从部分授权经「管理授权的照片」切回完整授权（用户是在系统设置里改的）。
 - 注意：用 `pm grant / pm revoke` 改过权限后，系统状态会不一致（显示已授权但 App 读不到相册），
   要在系统设置里重新选一次「允许全部」才恢复。验证时别再用命令改权限，走界面。
-- 1.0 仍然是 debug 包：用户决定先不签名，上架时再做签名和 R8。
+- 1.0 仍然是 debug 包：用户决定先不签名，上架时再做签名和 R8（已在 1.1 补上）。
 - 设置页「关于」里有 GitHub 和 Gitee 链接（点开交给系统浏览器，App 本身不联网）。
+
+### 1.1（2026-12-20，正式签名 + R8）
+
+- `versionCode = 3`、`versionName = "1.1"`；release 开启 R8 混淆和资源压缩，规则在
+  `app/proguard-rules.pro`（忽略 core 桌面兜底用到的 `java.awt` / `javax.imageio`）。
+- 使用独立正式签名密钥（RSA 4096，PKCS12，别名 `livebridge`），
+  证书 SHA-256 `8582c4aa90728fdaf9f76612fd91da41aae13ddbf95a596f6250d50c02d0367c`。
+  密钥和密码备份在手机存储 `Download/DSH-Go/LiveBridge-signing/`。
+- 隐私政策、用户协议、App 内文本同步为 1.1，联系邮箱填 `cording.reward_8w@icloud.com`。
+  没有新增权限或联网行为，`ConsentState.CURRENT_VERSION` 保持 1。
+- 顺手修了 release lint 报的备份规则：只 include `sharedpref` 时，file 域本来就不会备份，
+  删掉了 9 条不合法（路径不在 include 内）的 exclude。
+- 真机验证：卸载 1.0 debug 版后安装 1.1 release（flags 不再带 `DEBUGGABLE`）；
+  首启同意 → 相册权限 → 首轮扫描 1309 张 / 可转 671 张；
+  转换 `IMG_20250721_132907.jpg`（vivo 实况 + XDR）成功，显示「校验 4/4 项通过」，
+  输出 `DCIM/LiveBridge/IMG_20250721_132907_HDR_MP.jpg`（9.6 MB）；
+  切到 HDR 效果预览正常；设置页显示「版本 1.1」、崩溃日志 0 份。
+- 正式签名与 1.0 的 debug 签名不同，已经装了 debug 版的手机需要先卸载再安装 1.1。
+- 联系邮箱目前先用 iCloud 隐藏地址；用户想改用 QQ 邮箱英文别名（不暴露 QQ 号），
+  等用户给地址后同步三处并重新打包。
+- 剩余候选功能（互传、一镜到底、预测性返回、照片选择器、Baseline Profile、iPhone 实况等）
+  和难度评估见 `docs/NEXT_VERSION.md`，等用户选择。
 
 ### v0.1
 

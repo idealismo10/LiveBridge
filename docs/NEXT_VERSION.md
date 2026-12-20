@@ -3,6 +3,8 @@
 > 2026-12-20 整理。最初是「下版本需求（v0.2）」；用户定为 **1.0 = 上架优先**：
 > 合规 + 导航条适配 + 稳定性 / 性能 / 无障碍，互传和 Android 新特性放到 1.1。
 > 1.0 的代码在 2026-12-20 写完，真机验证情况见 `HANDOFF.md`。
+> 2026-12-20 更新：1.1 先只做「正式签名 + R8 + 联系邮箱」；其余候选功能等用户挑选，
+> 选中的再加入 1.1，没选中的排进 2.0。
 
 ## 1.0 已实现（2026-12-20）
 
@@ -19,7 +21,7 @@
 
 | # | 维度 | 做法 |
 |---|---|---|
-| 5 | 安全 | 备份规则已加（只备份设置和同意状态）。**签名和 R8 没做**：用户决定 1.0 先继续出 debug 包，上架时再弄 |
+| 5 | 安全 | 备份规则已加（只备份设置和同意状态）。**签名和 R8 没做**：用户决定 1.0 先继续出 debug 包，上架时再弄（已在 1.1 补上） |
 | 6 | 兼容性 | minSdk 保持 29；Android 10 上目录列不出来时改用 MediaStore 按路径列（`ScanRepository.scanFull`）。没有 Android 10 真机，未验证 |
 | 7 | 兼容性 | 详情页预览高度自适应、宽屏限宽 720dp 居中。没有折叠屏 / 平板真机，未验证 |
 | 8 | 稳定性 | 主图解码长边 4096 → 2048（单张约 57 MB → 14 MB）；并发按内存决定（低内存机 1，否则 2），内存吃紧时先清缩略图缓存再等；解码后的位图拷完像素即回收 |
@@ -36,15 +38,31 @@
   状态栏 / 导航条的避让交给各页自己的 Scaffold、顶栏和底栏。
 - **3.2 一镜到底**：没做，放到 1.1（见下）。
 
-## 1.1 待办
+## 1.1 已实现（2026-12-20）
 
-1. **局域网互传（LocalSend 兼容）**。草稿在 `/root/workspace/tmp/share-draft/`，**没有进 git**，也没编译过。
-   协议要点和依赖见本文件旧版（git 历史里 `docs/NEXT_VERSION.md` 的 v0.2 版本）。
-   做完后隐私政策要加「局域网传输」并把 `ConsentState.CURRENT_VERSION` 加一。
-2. **一镜到底 / 无缝动画**。联盟的 SharedViewKit 是闭源 AAR，基于 View 的 Activity 间转场（不是 Compose），
-   要接入得把详情页拆成独立 Activity；仓库还是 HTTP 内测地址。Demo 已克隆到 `/root/workspace/tmp/SharedViewDemo/`。
-3. **预测性返回手势（应用内）**：详情页换成 `PredictiveBackHandler` 加过渡动画。
-4. **系统照片选择器**：做「导入照片」的免权限路径，也解决「从其它文件夹导入」。
-5. **正式签名 + R8 混淆 + 上架**。隐私政策里的联系邮箱还是占位符 `【请填写联系邮箱】`。
-6. **Baseline Profile**：可以试 `am profile start/stop` 在真机上抓一份，再放进 `app/src/main/baseline-prof.txt`。
-7. iPhone 实况（HEIC + MOV）导入 / 导出；传输中断续传和校验；转换前的兼容提示。
+1. **正式签名**：release 使用独立密钥，配置在工程根目录 `signing.properties`（已忽略、不入库）。
+   密钥备份在手机存储 `Download/DSH-Go/LiveBridge-signing/`，含 `livebridge-release.p12` 和密码说明。
+   注意：签名与 1.0 debug 包不同，手机/用户需要先卸载 debug 版才能安装 1.1。
+2. **R8**：release 开启 `isMinifyEnabled` 和 `isShrinkResources`，
+   规则在 `app/proguard-rules.pro`（忽略 core 桌面兜底用到的 `java.awt` / `javax.imageio`）。
+   R8 mapping 在 `app/build/outputs/mapping/release/mapping.txt`，不要提交。
+3. **版本与联系邮箱**：`versionCode = 3`、`versionName = "1.1"`；
+   隐私政策、用户协议、App 内法务文本同步为 1.1，联系邮箱填 `cording.reward_8w@icloud.com`。
+   只是版本号和邮箱变化，没有新增权限或联网行为，`ConsentState.CURRENT_VERSION` 保持 1。
+4. **构建**：`tools/g.sh :app:assembleRelease` → `app/build/outputs/apk/release/app-release.apk`。
+
+## 1.1 剩余候选功能（等用户挑选；选中的进 1.1，否则进 2.0）
+
+难度是粗略评估（不含等待审核/第三方的时间）：
+
+| # | 功能 | 难度 | 主要工作与风险 |
+|---|---|---|---|
+| 1 | **局域网互传（LocalSend 兼容）** | 中高（约 2–4 个开发日） | 草稿 `/root/workspace/tmp/share-draft/` 已有发现、TLS 自签证书、HTTP 服务/客户端、互传服务和界面，共约 1600 行但未编译；要接入 NanoHTTPD + BouncyCastle 依赖、INTERNET / Wi-Fi 组播权限、前台服务、入口和文案；需另一台设备装官方 LocalSend 对测；隐私政策要加局域网传输并提 `CURRENT_VERSION`，用户需重新同意。 |
+| 2 | **一镜到底 / 无缝动画** | 高（约 2–4 个开发日） | SharedViewKit 是闭源 AAR，只支持 View 的 Activity 间转场；要把 Compose 详情页拆成独立 Activity/View 接入，仓库还是 HTTP 内测 Nexus，还有动态版本、设备能力回退、接口变更和审核/维护风险。Demo 在 `/root/workspace/tmp/SharedViewDemo/`。 |
+| 3 | **预测性返回手势** | 低到中（约 0.5–1 天） | 详情页/导航接入 `PredictiveBackHandler`，做返回过渡，并真机验证系统手势。风险小，收益是交互更顺。 |
+| 4 | **系统照片选择器** | 中（约 1–2 天） | 接入 `PickVisualMedia` 做免权限导入和「从其它文件夹导入」；要处理 JPG+MP4 配对、URI 流式复制、导入后扫描、与现有 MediaStore 权限路径共存，并测 Android 10 兜底。 |
+| 5 | **Baseline Profile** | 中（约 1 天） | 在真机上用 `am profile start/stop` 抓启动/扫描剖面，生成并放入 `app/src/main/baseline-prof.txt`；手机内存小，加 macrobenchmark 模块可能吃力，验证收益也需多测几次。 |
+| 6 | **iPhone 实况（HEIC + MOV）导入 / 导出** | 高（约 3–5 天，导出有可行性风险） | 要识别 HEIC+MOV 配对、读/写 Apple 实况元数据；Android 可解码 HEIC，但编码 HEIC 不可靠，导出回 iPhone 可识别的实况可能需要额外编码/重封装，兼容性风险大。 |
+| 7 | **传输中断续传和校验** | 中高（共享模块完成后约 1–2 天） | 依赖第 1 项；LocalSend 协议本身对续传支持有限，要设计分块/重试和 SHA-256 校验，与官方客户端兼容并测断网/切 Wi-Fi。 |
+| 8 | **转换前的兼容提示** | 低（约 0.5 天以内） | 按目标格式和设备能力在详情页提示「对方可能不认 HDR / 实况」等，纯界面和文案。 |
+| 9 | **应用商店上架** | 中（流程为主，1–3 天 + 审核等待） | 签名和联系邮箱已就绪；还需要开发者账号、隐私合规材料、截图/简介、各商店审核，可能涉及备案/软著等资质。 |

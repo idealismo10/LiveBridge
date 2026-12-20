@@ -4,13 +4,13 @@
 
 ## 服务内容
 
-实况互通（英文名 LiveBridge）是一款 Android 应用（包名 com.livebridge.hdr，版本 1.0），由个人开发者（Gitee / GitHub 账号 idealismo10）提供。本协议中的「我们」指本 App 的开发者。
+实况互通（英文名 LiveBridge）是一款 Android 应用（包名 com.livebridge.hdr，版本 1.1），由个人开发者（Gitee / GitHub 账号 idealismo10）提供。本协议中的「我们」指本 App 的开发者。
 
 本 App 在手机本地识别相机相册（DCIM/Camera）中的 vivo 实况照片（JPG 与 MP4 两个文件）和 XDR 照片，并把它们转换为国际标准格式（Motion Photo、Ultra HDR，以及两者的组合）；也可以把标准格式的实况照片拆回 vivo 双文件。转换结果保存到你选择的手机相册目录，默认目录为 DCIM/LiveBridge。
 
 ## 使用须知
 
-- 转换全程在你的手机上完成，本 App 1.0 版不联网，不上传任何数据。
+- 转换全程在你的手机上完成，本 App 1.1 版不联网，不上传任何数据。
 - 转换不会改动你的原文件。
 - HDR 只支持从 vivo 格式单向转换为标准格式，不能反向转换。
 - 转换结果能否被其他手机或应用识别，取决于对方的设备和软件是否支持相应格式。
@@ -42,4 +42,4 @@
 
 开发者：个人开发者（Gitee / GitHub：idealismo10）
 
-联系邮箱：【请填写联系邮箱】
+联系邮箱：cording.reward_8w@icloud.com

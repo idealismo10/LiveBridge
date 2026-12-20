@@ -1,8 +1,22 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // AGP 9 起内置 Kotlin 支持，不需要再应用 kotlin("android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+
+// 正式签名配置放在工程根目录的 signing.properties（不入库），内容：
+// storeFile / storePassword / keyAlias / keyPassword。
+// 没有这个文件时 release 仍可构建，但产物是未签名包（供开源构建者使用）。
+val signingPropsFile = rootProject.file("signing.properties")
+val signingProps = Properties().apply {
+    if (signingPropsFile.isFile) {
+        signingPropsFile.inputStream().use { load(it) }
+    }
+}
+val hasReleaseSigning = signingPropsFile.isFile &&
+    !signingProps.getProperty("storeFile").isNullOrBlank()
 
 android {
     namespace = "com.livebridge.hdr"
@@ -14,13 +28,32 @@ android {
         applicationId = "com.livebridge.hdr"
         minSdk = 29
         targetSdk = 36
-        versionCode = 2
-        versionName = "1.0"
+        versionCode = 3
+        versionName = "1.1"
+    }
+
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = rootProject.file(signingProps.getProperty("storeFile"))
+                storePassword = signingProps.getProperty("storePassword")
+                keyAlias = signingProps.getProperty("keyAlias")
+                keyPassword = signingProps.getProperty("keyPassword")
+            }
+        }
     }
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 

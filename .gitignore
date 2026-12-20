@@ -12,6 +12,12 @@ captures/
 # 本机配置（含 SDK 路径，因机器而异）
 local.properties
 
+# 正式签名配置和密钥：绝不入库（密钥备份在手机存储）
+signing.properties
+*.jks
+*.keystore
+*.p12
+
 # 测试样本是开发者的私人照片（含拍摄时间/地点 EXIF），不入库。
 # 需要跑测试时自行放到 core/src/test/resources/samples/，清单见该目录的说明。
 core/src/test/resources/samples/*.jpg

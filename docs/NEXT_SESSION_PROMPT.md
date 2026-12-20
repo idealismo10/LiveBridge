@@ -4,7 +4,8 @@
 
 用户是 vivo X100s Pro 用户，没有电脑。App 把 vivo 老机型的实况照片（JPG+MP4 双文件）和 XDR 照片转成国际标准格式（Motion Photo / Ultra HDR），让别的手机也能看。实况要能来回转，HDR 只单向。
 
-1.0（2026-12-20）已经发布到 Gitee / GitHub 的 `main`（标签 `v1.0`）：隐私合规、导航条适配、稳定性 / 性能 / 无障碍，用户手动验证过。1.1 的需求见 `docs/NEXT_VERSION.md`。
+1.0（2026-12-20）已经发布到 Gitee / GitHub 的 `main`（标签 `v1.0`）：隐私合规、导航条适配、稳定性 / 性能 / 无障碍，用户手动验证过。
+1.1（2026-12-20）在 `main`（标签 `v1.1`）：正式签名 + R8 + 联系邮箱，已真机验证。其余候选功能见 `docs/NEXT_VERSION.md`，等用户挑选后再动工，没选中的进 2.0。
 
 ## 环境
 
@@ -20,8 +21,12 @@
 
 ## 当前第一件事
 
-1. 隐私政策里的联系邮箱还是占位符 `【请填写联系邮箱】`（`docs/PRIVACY.md`、`docs/TERMS.md`、`app/src/main/res/values/strings_legal.xml` 三处同步）。用户想用 QQ 邮箱但还没给地址，拿到后填上、重新打包推送。
-2. 1.1：先问用户从哪一项开始（默认：局域网互传 LocalSend 兼容；草稿在 /root/workspace/tmp/share-draft/，没进 git、没编译过）。
+1. 联系邮箱已填 `cording.reward_8w@icloud.com`（`docs/PRIVACY.md`、`docs/TERMS.md`、`app/src/main/res/values/strings_legal.xml` 三处同步）。
+   用户想换成不暴露 QQ 号的 QQ 邮箱英文别名（如 `xxx@qq.com` / `xxx@foxmail.com`），
+   等用户给地址后同步三处、重新打包推送。
+2. 1.1 剩余功能还没动工：先等用户从 `docs/NEXT_VERSION.md` 的难度表里挑选（默认推荐：局域网互传，草稿在 `/root/workspace/tmp/share-draft/`，没进 git、没编译过）。选中的进 1.1，其余进 2.0。
+3. 正式签名密钥备份在 `/sdcard/Download/DSH-Go/LiveBridge-signing/`，`signing.properties` 不入库；
+   release 包是 `app/build/outputs/apk/release/app-release.apk`。正式签名与 1.0 debug 不同，装过 debug 版要先卸载。
 
 ## 规则
 
