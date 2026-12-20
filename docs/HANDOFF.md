@@ -197,7 +197,7 @@ vivo XDR 只单向（vivo → 标准），不生成 vivo XDR；公版 Ultra HDR 
 ### 2.1（2026-12-20，应用内分享 + 实况长按预览 + 系统分享导入）
 
 - `versionCode = 11`、`versionName = "2.1"`；release 正式签名 + R8 构建通过，覆盖安装 2.0.1
-  （同签名）成功；`v2.1` 标签待用户复测通过后打。2.1 没有新增权限（INTERNET 仍仅检查更新）、
+  （同签名）成功；`v2.1` 标签待修复用户复测发现的问题后再打。2.1 没有新增权限（INTERNET 仍仅检查更新）、
   没有新增第三方 SDK。
 - **应用内分享**：详情页转换结果区与记录页每条记录新增「分享」；`MediaOutput.shareIntent`
   用 MediaStore 输出 URI + 临时读权限，单文件 `ACTION_SEND`、JPG+MP4 双文件

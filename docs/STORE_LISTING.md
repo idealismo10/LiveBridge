@@ -93,7 +93,7 @@ vivo 实况和 XDR 本地转标准格式，支持免权限导入、预览与分�
 - 系统分享菜单接收：MainActivity 新增 ACTION_SEND / ACTION_SEND_MULTIPLE（image/*、video/*）intent-filter；收到后放入 `ShareInbox`，在同意隐私政策且主界面就绪后由 AppNavHost 导入；导入前用 `SharedMediaResolver` 尝试补出同名配套文件（单张 JPG 找同目录同名 MP4、单张 MP4 找同名 JPG，拿不到相对路径时按文件名全局查、只有唯一命中才采用）；找到后通过现有 `MediaImporter` 导入到应用私有 `files/imported`，再扫描并切到相册的「分享」筛选、显示本次分享的 JPG 并选中可转文件；MediaStore 找不到时用 `SharedMediaCompleter` 在已扫描媒体库里按实况 ID 找回同名 MP4；只导入到视频且没找到 JPG 时提示同时选择同名 JPG + MP4。
 - 补选实况视频：单文件找到同名配套失败时，详情页对导入的 vivo 实况 JPG 显示「补选实况视频」；点「选择 MP4」用系统文件选择器选同名 MP4，复制到与 JPG 同目录同 base 的 `.mp4` 路径，再重新扫描并刷新详情；找不到或没有权限时才出现该入口。
 - 隐私政策、用户协议和 App 内法务文本更新到 2.1，新增分享导入 / 应用内分享的数据处理场景；同意版本由 3 升到 4，升级到 2.1 后需重新同意。2.1 没有新增权限（INTERNET 仍仅用于检查更新），没有新增第三方 SDK，网络行为不变，仍可完全离线。
-- core 测试从 24 个增加到 25 个（新增 `extractVideoToFile`）；当前 core 25 个测试通过、debug / release 构建通过，2.1 已覆盖安装；vivo 相册单文件分享已验证会导入 2 个文件并进入「分享」筛选，长按预览黑屏修复与应用内分享面板上下文待用户复测；结果以 `docs/HANDOFF.md`、`docs/RELEASE_2.1.md` 为准。
+- core 测试从 24 个增加到 25 个（新增 `extractVideoToFile`）；当前 core 25 个测试通过、debug / release 构建通过，2.1 已覆盖安装；vivo 相册单文件分享已验证会导入 2 个文件并进入「分享」筛选。用户复测：长按预览仍全程黑屏、悬浮小窗分享面板仍被应用小窗遮挡；2.1 未打标签、未发布，结果以 `docs/HANDOFF.md`、`docs/RELEASE_2.1.md` 为准。
 
 ### 2.0.1（历史版本，2026-12-20）
 
