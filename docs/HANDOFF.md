@@ -127,7 +127,7 @@ HDR 只单向（vivo → 标准），这是用户要求。
   走过的弯路：`PredictiveBackHandler` 和直接注册平台 `OnBackAnimationCallback`
   在这种环境下都收不到回调（诊断日志只显示已注册，没有 started/progressed，按返回会退出 App）；
   `OnBackPressedCallback` 至少能收到最终返回。用户后来确认其设备更新系统后实际支持预测性返回手势，
-  因此最终保留 `OnBackPressedCallback`，由系统更新后的进度事件驱动动画；待用户验证跟手效果。
+  因此最终保留 `OnBackPressedCallback`，由系统更新后的进度事件驱动动画；用户已反馈当前版本可以了。
 - 兼容提示：详情页「会转成」下面新增「兼容提示」卡片，按 Motion Photo / Ultra HDR /
   Ultra HDR 实况 / vivo 双文件分别提示对方设备或聊天软件可能的表现。
 - Baseline Profile：`app/src/main/baseline-prof.txt` 是从真机采集的 1060 条

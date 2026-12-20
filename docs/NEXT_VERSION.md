@@ -55,7 +55,7 @@
    先播 180ms 收尾过渡再关闭，不再退出应用；原来的 `Surface` 包装已移进详情页。
    试过 `PredictiveBackHandler` 和直接注册平台 `OnBackAnimationCallback`，此前环境下都收不到
    回调（注册后按返回会退出 App）。用户后来确认设备更新系统后实际支持预测性返回手势，
-   最终由 `OnBackPressedCallback` 接收系统进度，待用户验证跟手效果。
+   最终由 `OnBackPressedCallback` 接收系统进度；用户已反馈当前版本可以了。
 6. **转换前兼容提示**：详情页在「会转成」下面显示「兼容提示」卡片，按目标格式提示
    Motion Photo / Ultra HDR / Ultra HDR 实况 / vivo 双文件在对方设备或聊天软件里可能的表现。
 7. **Baseline Profile**：新增 `capture` 构建类型（正式签名、不可调试、不跑 R8）用于真机采集；
