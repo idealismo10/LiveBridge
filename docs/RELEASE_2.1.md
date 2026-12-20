@@ -37,9 +37,21 @@
 
 - `tools/g.sh :core:test`：通过，27 个测试（新增 `extractVideoToFile`、`convertVivoLiveHdrToVivoPairUltraHdr`、`vivoPairUltraHdrRequiresHdrAndVideo`）。
 - `tools/g.sh :app:assembleDebug` / `:app:assembleRelease`：通过；release 为正式签名 + R8 + 资源压缩。
+  签名方案：APK Signing Block 同时包含 **v2 + v3**（`apksigner verify --min-sdk-version 24 --max-sdk-version 27` 显示 v2 验证通过，
+  API 29+ 显示 v3 验证通过）；v1 关闭（minSdk 29 不需要）；v3.1 只在密钥轮转时才有意义，v4 仅用于 adb 增量安装，均未启用。
+  签名证书不变（SHA-256 `8582c4aa90728fdaf9f76612fd91da41aae13ddbf95a596f6250d50c02d0367c`），可覆盖安装旧版。
 - Manifest 权限：原有相册/通知/前台服务权限 + `INTERNET`（2.0.1 起，仅检查更新）；2.1 新增的 `image/*` / `video/*` 分享 intent-filter 和 `<queries>` 不涉及新权限。versionCode 11、versionName 2.1。
 - 第二轮 release APK：`/sdcard/Download/DSH-Go/LiveBridge-2.1-release.apk`（大小约 3.87 MB）
-  - SHA-256：`4a1c774f041355ce7a54204a53cd953d4924930d4cd464881bd09b68f72359cb`
+  - SHA-256：`07e160b3d2028fadb9f0d6a1605babd4cfb0502c1b481312a40835eef9bfe6d5`
+
+### 第二轮之后的修复（2026-12-20 晚）
+
+- **修复长按预览闪退**：`AspectTextureView` 上的 `setBackgroundColor(TRANSPARENT)` 在 Android 的 TextureView 上会抛
+  `UnsupportedOperationException: TextureView doesn't support displaying a background drawable`（用户 21:24 真机复现，
+  CrashLogger 已记录）；已去掉该调用，只保留 `isOpaque=false`。另给「等视频尺寸再开播」加了 250ms 兜底，避免个别视频不回报尺寸时卡在加载圈。
+- **分享到应用**：日志确认 21:25 的分享实际已导入 2 个文件（`IMG_20260715_194522_HDR_LIVE (4).jpg/.mp4`），扫描也匹配到，
+  只是它是已经转好的标准 Ultra HDR（`skip=ALREADY_STANDARD`），当前目标下不可再转，所以没有自动选中；现在会在这种
+  情况下提示「已导入，但当前公版目标下不能转换」。随后用户确认分享恢复正常。
 
 ### 已真机验证（第一轮）
 

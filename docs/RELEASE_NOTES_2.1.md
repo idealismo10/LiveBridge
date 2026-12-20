@@ -17,7 +17,7 @@
 - 本版本支持 Android 10 及以上（minSdk 29）。已安装 2.0.1 的用户使用同一正式签名，可以直接覆盖安装。
 - 2.1 没有新增权限（INTERNET 仍仅用于检查更新）；新增 Google 官方 AndroidX Media3 / ExoPlayer 用于本地播放实况预览（不统计、不联网），未新增统计/广告/数据分析 SDK，网络行为不变，仍可开启完全离线模式。
 - APK 文件：`LiveBridge-2.1-release.apk`
-- SHA-256：`4a1c774f041355ce7a54204a53cd953d4924930d4cd464881bd09b68f72359cb`
+- SHA-256：`07e160b3d2028fadb9f0d6a1605babd4cfb0502c1b481312a40835eef9bfe6d5`
 - core 测试 27 个全部通过。
 
 完整验证记录和已知限制见仓库 `docs/RELEASE_2.1.md`。

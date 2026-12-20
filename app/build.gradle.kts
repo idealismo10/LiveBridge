@@ -39,6 +39,11 @@ android {
                 storePassword = signingProps.getProperty("storePassword")
                 keyAlias = signingProps.getProperty("keyAlias")
                 keyPassword = signingProps.getProperty("keyPassword")
+                // minSdk 29，不需要 v1；v2 + v3。v3.1 只在密钥轮转时才有意义，v4 只是 adb 增量安装用。
+                enableV1Signing = false
+                enableV2Signing = true
+                enableV3Signing = true
+                enableV4Signing = false
             }
         }
     }

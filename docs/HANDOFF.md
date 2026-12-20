@@ -203,6 +203,9 @@ vivo XDR 只单向（vivo → 标准），不生成 vivo XDR；公版 Ultra HDR 
 - `versionCode = 11`、`versionName = "2.1"`；release 正式签名 + R8 构建通过，覆盖安装 2.0.1
   （同签名）成功；`v2.1` 标签待用户第二批复测后再打。2.1 没有新增权限（INTERNET 仍仅检查更新）；
   第二轮新增第三方组件 AndroidX Media3 / ExoPlayer（Google 官方，仅本地播放实况，不统计、不联网）。
+  签名已启用 **v2 + v3**（APK Signing Block 两者都有；minSdk 29 不需要 v1；v3.1 仅在密钥轮转时才有意义，
+  v4 仅用于 adb 增量安装）；证书不变（SHA-256 `8582c4aa...d0367c`），可覆盖安装。最新 APK 21:31 已安装，
+  21:31 那次安装也修掉了 TextureView 设置背景色导致的预览闪退。
 - **应用内分享**：详情页转换结果区与记录页每条记录新增「分享」；`MediaOutput.shareIntent`
   用 MediaStore 输出 URI + 临时读权限，单文件 `ACTION_SEND`、JPG+MP4 双文件
   `ACTION_SEND_MULTIPLE`，不需要 FileProvider。全屏由当前 Activity 上下文启动系统分享面板；
@@ -221,7 +224,9 @@ vivo XDR 只单向（vivo → 标准），不生成 vivo XDR；公版 Ultra HDR 
   （视频画进视图层，不依赖独立 Surface），准备/首帧/状态/错误写
   `Android/data/com.livebridge.hdr/files/live_preview.log`，4 秒内没有首帧会在界面上提示错误；
   首帧前保持 TextureView 透明、继续显示静态图，等视频尺寸已知并设好比例变换后再开播（避免黑屏
-  和首次播放变形）；**预览已由用户确认可用，剩余只是约 0.2 秒启动延迟，可后续预热优化**。
+  和首次播放变形，视频尺寸 250ms 没回报时兜底直接开播）；**注意不要对 TextureView 调
+  setBackgroundColor / setBackgroundDrawable（会抛 UnsupportedOperationException 闪退）**。用户已确认
+  Media3 预览可用，剩余只是约 0.2 秒启动延迟，可后续预热优化。
 - **系统分享菜单接收**：MainActivity 增加 `ACTION_SEND` / `ACTION_SEND_MULTIPLE`
   （`image/*`、`video/*`）intent-filter；`ShareInbox` 暂存 URI，同意隐私政策后由 AppNavHost
   导入。`SharedMediaResolver` 按同目录同名找配套 JPG/MP4（无相对路径时全局唯一命中）；
@@ -237,6 +242,9 @@ vivo XDR 只单向（vivo → 标准），不生成 vivo XDR；公版 Ultra HDR 
   URI、配套解析、导入结果、扫描匹配和 `showShared` 的形态/目标/选中数量写到
   `Android/data/com.livebridge.hdr/files/share_debug.log`；当前公版目标下都不能转时弹提示。
   用户复测发现第二轮安装后「相册 → 应用」分享失效，待看该日志定位（日志改动在最新构建中）。
+  后续日志确认：21:25 那次分享实际导入成功（2 个文件、扫描匹配），只是分享的是已经转好的标准 Ultra HDR
+  （`ALREADY_STANDARD`），当前目标不可再转所以未自动选中；已增加「已导入但当前公版目标不能转换」提示，
+  用户随后确认分享恢复正常。
 - **细分目标（第二轮）**：`AppSettings.forwardTarget`（`ForwardTarget` 枚举，持久化）；
   相册页「vivo → 公版」下新增「公版目标」下拉：自动 / 公版 Ultra HDR 实况单文件 /
   vivo 实况 + Ultra HDR 双文件 / 仅 Ultra HDR 静态图 / Motion Photo 单文件。
@@ -248,7 +256,7 @@ vivo XDR 只单向（vivo → 标准），不生成 vivo XDR；公版 Ultra HDR 
 - **验证**：
   - core 27 个测试全过（新增 `extractVideoToFile`、`convertVivoLiveHdrToVivoPairUltraHdr`、
     `vivoPairUltraHdrRequiresHdrAndVideo`）；debug/release 构建通过（第二轮 release 包
-    3.87 MB，SHA-256 `4a1c774f041355ce7a54204a53cd953d4924930d4cd464881bd09b68f72359cb`）。
+    3.87 MB，SHA-256 `07e160b3d2028fadb9f0d6a1605babd4cfb0502c1b481312a40835eef9bfe6d5`）。
   - 覆盖安装 2.1 成功；同意版本 4 的新同意页显示并接受。
   - vivo 相册分享一张动态照片到本 App：Toast「已导入 2 个文件」，自动切到「分享」筛选，
     该照片选中、底部显示「已选 1 张 · 可转 1 张 / 转换 1 张」。

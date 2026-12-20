@@ -348,7 +348,6 @@ private fun LiveVideoPlayer(
         factory = { ctx ->
             AspectTextureView(ctx).apply {
                 isOpaque = false
-                setBackgroundColor(android.graphics.Color.TRANSPARENT)
                 surfaceTextureListener = controller
                 controller.bind(this)
             }
@@ -377,6 +376,15 @@ private class LiveVideoController(
     private var playStarted = false
     private var rendered = false
     private var released = false
+
+    private val playFallback = Runnable {
+        if (!released && ready && !playStarted) {
+            LivePreviewLog.write(context, "video size not reported; starting playback anyway")
+            main.removeCallbacks(frameTimeout)
+            main.postDelayed(frameTimeout, FIRST_FRAME_TIMEOUT_MS)
+            startPlaybackNow()
+        }
+    }
 
     private val frameTimeout = Runnable {
         if (!released && !rendered) {
@@ -462,6 +470,10 @@ private class LiveVideoController(
         when (playbackState) {
             Player.STATE_READY -> {
                 ready = true
+                if (!sizeKnown) {
+                    main.removeCallbacks(playFallback)
+                    main.postDelayed(playFallback, SIZE_WAIT_MS)
+                }
                 maybeStartPlayback()
             }
             Player.STATE_ENDED -> {
@@ -473,6 +485,12 @@ private class LiveVideoController(
 
     private fun maybeStartPlayback() {
         if (released || playStarted || !ready || !sizeKnown) return
+        main.removeCallbacks(playFallback)
+        startPlaybackNow()
+    }
+
+    private fun startPlaybackNow() {
+        if (released || playStarted) return
         val p = player ?: return
         playStarted = true
         // 让尺寸变换先走一次布局/绘制，再开播
@@ -503,6 +521,7 @@ private class LiveVideoController(
         )
         if (videoSize.width > 0 && videoSize.height > 0) {
             sizeKnown = true
+            main.removeCallbacks(playFallback)
             view?.setVideoSize(videoSize.width, videoSize.height)
             maybeStartPlayback()
         }
@@ -522,6 +541,7 @@ private class LiveVideoController(
 
     private fun stopPlayer() {
         main.removeCallbacks(frameTimeout)
+        main.removeCallbacks(playFallback)
         val p = player
         player = null
         ready = false
@@ -555,6 +575,7 @@ private class LiveVideoController(
 
     private companion object {
         const val FIRST_FRAME_TIMEOUT_MS = 4000L
+        const val SIZE_WAIT_MS = 250L
     }
 }
 
