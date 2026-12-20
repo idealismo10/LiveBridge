@@ -23,6 +23,17 @@ internal object Converter {
             Target.ULTRA_HDR -> "${stem}_HDR.jpg"
             Target.ULTRA_HDR_MOTION -> "${stem}_HDR_MP.jpg"
             Target.VIVO_PAIR -> "${stem}.jpg"
+            Target.VIVO_PAIR_ULTRA_HDR -> "${stem}_HDR_LIVE.jpg"
+        }
+    }
+
+    /** 输出里的配对视频名；不需要单独视频文件的目标返回 null。 */
+    fun outputVideoName(item: ScanItem, target: Target): String? {
+        val stem = item.file.nameWithoutExtension
+        return when (target) {
+            Target.VIVO_PAIR -> "$stem.mp4"
+            Target.VIVO_PAIR_ULTRA_HDR -> "${stem}_HDR_LIVE.mp4"
+            else -> null
         }
     }
 
@@ -42,6 +53,9 @@ internal object Converter {
             onProgress?.invoke(Stage.PROBE, 0f)
             if (options.target == Target.VIVO_PAIR) {
                 return reverseToVivoPair(item, outDir, tmpDir, options, checks, onProgress, t0)
+            }
+            if (options.target == Target.VIVO_PAIR_ULTRA_HDR) {
+                return forwardToVivoPairUltraHdr(item, outDir, tmpDir, options, decoder, checks, onProgress, t0)
             }
             val report = Probe.probe(src, item.video)
             val layout = Jpeg.scan(src)
@@ -147,6 +161,160 @@ internal object Converter {
         } finally {
             Io.deleteRecursively(tmpDir)
         }
+    }
+
+    /**
+     * vivo 实况 + XDR（JPG + MP4）→ vivo 实况 + Ultra HDR（JPG + MP4）：
+     * - 主图熵编码、EXIF/ICC、配对 MP4 原样保留；
+     * - JPG 头部重建为标准的 Ultra HDR（hdrgm XMP + MPF Primary/GainMap）；
+     * - 用 vivo 高光蒙版合成增益图，接在主图 EOI 之后；
+     * - 最后追加 vivo 最简实况尾块（JSON + cameralbum），ID 沿用 MP4 的实况 ID，
+     *   让 vivo 相册仍能按双文件识别成实况。
+     */
+    private fun forwardToVivoPairUltraHdr(
+        item: ScanItem, outDir: File, tmpDir: File, options: ConvertOptions,
+        decoder: PixelDecoder?, checks: ArrayList<CheckResult>,
+        onProgress: ((Stage, Float) -> Unit)?, t0: Long,
+    ): ConvertResult {
+        val src = item.file
+        var gainStats: GainStats? = null
+        val report = Probe.probe(src, item.video)
+        val layout = Jpeg.scan(src)
+        if (!layout.ok || report.image.width <= 0) {
+            return fail(SkipReason.CORRUPT, "JPEG 结构异常：${layout.error ?: "未知"}", checks, t0, tmpDir)
+        }
+        tmpDir.mkdirs()
+
+        // ---- 配对视频（原样保留，只需要它的时长和实况 ID）----
+        onProgress?.invoke(Stage.PAIR, 0f)
+        val video = item.video
+        if (video == null || !video.exists()) {
+            return fail(SkipReason.NO_MOTION, "找不到配对视频", checks, t0, tmpDir)
+        }
+        val videoInfo = Mp4.parse(video)
+        if (!videoInfo.ok) {
+            return fail(SkipReason.VIDEO_UNREADABLE, "视频无法解析：${videoInfo.error}", checks, t0, tmpDir)
+        }
+        if (videoInfo.durationMs > Probe.MAX_VIDEO_MS) {
+            return fail(SkipReason.VIDEO_TOO_LONG, "视频 ${videoInfo.durationMs}ms 超过 10 秒", checks, t0, tmpDir)
+        }
+        val jpgId = report.vivo?.livePhotoId
+        if (jpgId != null && videoInfo.livePhotoId != null && jpgId != videoInfo.livePhotoId) {
+            return fail(SkipReason.ID_MISMATCH, "照片与视频的实况 ID 不一致", checks, t0, tmpDir)
+        }
+        val id = videoInfo.livePhotoId ?: jpgId ?: VivoTail.newId(item.dateModified, src.name.toByteArray())
+
+        // ---- 增益图：与正向 Ultra HDR 相同的 vivo 蒙版合成 ----
+        onProgress?.invoke(Stage.GAIN_MAP, 0f)
+        val maxGain = report.vivo?.maxGain ?: 0f
+        if (!HdrModel.hasVisibleHdr(maxGain, options.hdr)) {
+            return fail(SkipReason.NO_HDR, "maxGain=$maxGain 没有可转换的 HDR", checks, t0, tmpDir)
+        }
+        val dec = decoder ?: return fail(SkipReason.UNSUPPORTED, "需要像素解码器", checks, t0, tmpDir)
+        val base = dec.decode(src, GainMap.MAX_EDGE)
+            ?: return fail(SkipReason.CORRUPT, "主图解码失败", checks, t0, tmpDir)
+        var mask: RasterImage? = null
+        val tail = VivoTail.parse(src, layout.eoiEnd)
+        if (tail?.hasMask == true && options.hdr.useMask) {
+            val maskFile = File(tmpDir, "mask.jpg")
+            copyRange(src, tail.maskOffset, tail.maskBytes, maskFile)
+            mask = dec.decode(maskFile, GainMap.MAX_EDGE * 2)
+            maskFile.delete()
+        }
+        val gain = GainMap.synthesize(base, mask, maxGain, options.hdr) { p ->
+            onProgress?.invoke(Stage.GAIN_MAP, p)
+        }
+        gainStats = gain.stats
+
+        // ---- 写 JPG：标准 Ultra HDR 主图 + 增益图 + vivo 最简实况尾块 ----
+        onProgress?.invoke(Stage.WRITE, 0f)
+        val gainLen = gain.jpeg.size.toLong()
+        val vendor = if (options.keepVendorXmp) {
+            Xmp.vendorAttrs(report.xmp?.raw, report.xmp?.vendorNamespaces ?: emptyList())
+        } else emptyList()
+        val xmpSeg = Xmp.app1Segment(
+            Xmp.buildMain(
+                motion = false,
+                timestampUs = -1L,
+                gainMapLength = gainLen,
+                videoLength = 0L,
+                hdr = true,
+                vendor = vendor,
+            ),
+        )
+        val entropyLen = layout.eoiEnd - layout.firstSos
+        val plan = Jpeg.plan(layout, xmpSeg, Mpf.segmentSize(2))
+        val primaryLen = plan.headerSize + entropyLen
+        val tiffOffset = plan.mpfTiffOffset
+        val mpf = Mpf.buildSegment(
+            listOf(
+                MpfEntry(0x00030000L, primaryLen, 0L),
+                MpfEntry(0x00000000L, gainLen, primaryLen - tiffOffset),
+            ),
+        )
+        System.arraycopy(mpf, 0, plan.mpfLiteral!!, 0, minOf(mpf.size, plan.mpfLiteral!!.size))
+
+        val json = VivoTail.buildJson(id, 2014)
+        val vivoTail = VivoTail.buildMinimalTail(json, id)
+        val jpgName = outputName(item, options.target)
+        val mp4Name = outputVideoName(item, options.target)!!
+        val tmpJpg = File(tmpDir, jpgName)
+        val tmpMp4 = File(tmpDir, mp4Name)
+        FileOutputStream(tmpJpg).use { fos ->
+            val ch = fos.channel
+            Jpeg.writeHeader(src, plan, ch)
+            copyRange(src, layout.firstSos, entropyLen, ch)
+            Io.writeAll(ch, gain.jpeg)
+            Io.writeAll(ch, vivoTail)
+            ch.force(true)
+        }
+
+        // MP4 原样复制（不重编码、不加尾）
+        FileOutputStream(tmpMp4).use { fos ->
+            copyRange(video, 0L, video.length(), fos.channel)
+            fos.channel.force(true)
+        }
+
+        // ---- 校验：标准四关 + 实况尾块 / MP4 一致性 ----
+        onProgress?.invoke(Stage.VERIFY, 0f)
+        val verify = Verify.run(
+            src, tmpJpg, layout, plan, gainLen, 0L,
+            hasGain = true, hasVideo = false, level = options.verify,
+            tailLength = vivoTail.size.toLong(),
+        )
+        checks.addAll(verify)
+        val outLayout = Jpeg.scan(tmpJpg)
+        val outTail = VivoTail.parse(tmpJpg, outLayout.eoiEnd)
+        val outJson = outTail?.json?.let { JsonLite.parseObject(it) } ?: emptyMap()
+        val outId = outJson["com.android.camera.livephoto"]
+        val tailOk = outId == id && outTail?.cameralbumId == id
+        checks.add(
+            CheckResult(
+                CheckKind.STRUCTURE,
+                tailOk,
+                if (tailOk) "vivo 实况尾块与 MP4 实况 ID 一致" else "vivo 实况尾块缺少或 ID 不一致",
+            ),
+        )
+        val mp4Ok = tmpMp4.length() == video.length() &&
+            Io.compareRange(video, 0L, tmpMp4, 0L, video.length())
+        checks.add(
+            CheckResult(
+                CheckKind.SEMANTIC,
+                mp4Ok,
+                if (mp4Ok) "配对 MP4 与原件逐字节一致" else "配对 MP4 与原件不一致",
+            ),
+        )
+        if (checks.any { !it.passed }) {
+            tmpJpg.delete()
+            tmpMp4.delete()
+            return ConvertResult(false, emptyList(), checks, null, "校验未通过", System.currentTimeMillis() - t0, gainStats)
+        }
+        val jpgFinal = File(outDir, jpgName)
+        val mp4Final = File(outDir, mp4Name)
+        Io.moveReplace(tmpJpg, jpgFinal)
+        Io.moveReplace(tmpMp4, mp4Final)
+        onProgress?.invoke(Stage.DONE, 1f)
+        return ConvertResult(true, listOf(jpgFinal, mp4Final), checks, null, "完成", System.currentTimeMillis() - t0, gainStats)
     }
 
     private fun fail(skip: SkipReason, msg: String, checks: List<CheckResult>, t0: Long, tmp: File): ConvertResult {

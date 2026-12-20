@@ -101,9 +101,11 @@ internal object VivoTail {
         var block: ByteArray? = null
         var camId: String? = null
         if (caAt >= 0) {
-            val blockLen = (size - caAt - 12).toInt()
+            // cameralbum! 之后紧跟 47 字节实况块（u32 47 + 28 字符 ID + FF FF FF FF + 11 字节尾）。
+            val blockAt = caAt + CAMERALBUM_MARK.length
+            val blockLen = (size - blockAt).toInt()
             if (blockLen in 1..4096) {
-                block = Io.readAt(file, caAt + 12, blockLen)
+                block = Io.readAt(file, blockAt, blockLen)
                 camId = idFromCameralbum(block)
             }
         }

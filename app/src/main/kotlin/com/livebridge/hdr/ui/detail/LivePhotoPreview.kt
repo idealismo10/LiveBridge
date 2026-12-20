@@ -1,8 +1,15 @@
 package com.livebridge.hdr.ui.detail
 
 import android.content.Context
+import android.graphics.Matrix
+import android.graphics.SurfaceTexture
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import android.view.Surface
+import android.view.TextureView
 import android.widget.Toast
-import android.widget.VideoView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -36,6 +43,11 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.VideoSize
+import androidx.media3.exoplayer.ExoPlayer
 import com.livebridge.core.LiveBridge
 import com.livebridge.hdr.R
 import com.livebridge.hdr.data.GalleryItem
@@ -46,10 +58,38 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /** 这张照片有没有可播放的实况视频。 */
 fun GalleryItem.canPlayLive(): Boolean =
     item.flavor.hasMotion && (item.video?.isFile == true || item.flavor.isStandard)
+
+/**
+ * 实况预览的临时诊断日志：写到应用专属外部目录（/sdcard/Android/data/<包名>/files/live_preview.log），
+ * 不依赖 logcat，方便排查黑屏 / 播放失败；文件超过 64 KB 时清空重写。
+ */
+internal object LivePreviewLog {
+    private const val TAG = "LiveBridgePreview"
+    private const val MAX_BYTES = 64 * 1024L
+
+    fun clear(context: Context) = write(context, "---- new preview ----")
+
+    fun write(context: Context, message: String) {
+        try {
+            Log.d(TAG, message)
+        } catch (_: Throwable) {
+        }
+        runCatching {
+            val dir = context.getExternalFilesDir(null) ?: context.filesDir
+            val file = File(dir, "live_preview.log")
+            if (file.length() > MAX_BYTES) file.writeText("")
+            val time = SimpleDateFormat("HH:mm:ss.SSS", Locale.US).format(Date())
+            file.appendText("[$time] $message\n")
+        }
+    }
+}
 
 /**
  * 实况播放状态：按住预览时播放，松手停止。
@@ -66,6 +106,8 @@ class LivePhotoState(
         private set
     var videoFile by mutableStateOf<File?>(null)
         private set
+    var errorMessage by mutableStateOf<String?>(null)
+        private set
 
     private var pressed = false
     private var job: Job? = null
@@ -76,6 +118,13 @@ class LivePhotoState(
 
     fun pressStart() {
         pressed = true
+        errorMessage = null
+        LivePreviewLog.clear(context)
+        LivePreviewLog.write(
+            context,
+            "pressStart item=${item.item.name} flavor=${item.item.flavor} " +
+                "paired=${item.item.video?.absolutePath} standard=${item.item.flavor.isStandard}",
+        )
         val cached = videoFile
         if (cached != null && cached.isFile) {
             playing = true
@@ -86,10 +135,12 @@ class LivePhotoState(
         job = scope.launch {
             val file = withContext(Dispatchers.IO) { preparePlayableVideo(context, item) }
             preparing = false
+            LivePreviewLog.write(context, "preparePlayableVideo result=${file?.absolutePath} len=${file?.length()}")
             if (file != null) {
                 videoFile = file
                 if (pressed) playing = true
             } else if (pressed) {
+                errorMessage = context.getString(R.string.detail_live_failed)
                 Toast.makeText(context, R.string.detail_live_failed, Toast.LENGTH_SHORT).show()
             }
         }
@@ -98,11 +149,20 @@ class LivePhotoState(
     fun pressEnd() {
         pressed = false
         playing = false
+        LivePreviewLog.write(context, "pressEnd")
     }
 
     fun stop() {
         pressed = false
         playing = false
+    }
+
+    /** 播放器报错 / 首帧超时：回到静态图并显示原因。 */
+    fun playbackFailed(message: String) {
+        pressed = false
+        playing = false
+        errorMessage = message
+        Toast.makeText(context, context.getString(R.string.detail_live_failed) + "：" + message, Toast.LENGTH_LONG).show()
     }
 
     fun dispose() {
@@ -117,7 +177,7 @@ class LivePhotoState(
 fun rememberLivePhotoState(item: GalleryItem?): LivePhotoState? {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val state = remember(item?.key) {
+    val state = remember(item?.key, item?.item?.video?.absolutePath) {
         if (item != null && item.canPlayLive()) LivePhotoState(context, item, scope) else null
     }
     DisposableEffect(state) {
@@ -171,6 +231,7 @@ fun LivePhotoLayer(state: LivePhotoState, modifier: Modifier = Modifier) {
             LiveVideoPlayer(
                 file = file,
                 onFinished = { state.pressEnd() },
+                onError = { state.playbackFailed(it) },
                 modifier = Modifier.fillMaxSize(),
             )
         } else {
@@ -182,6 +243,22 @@ fun LivePhotoLayer(state: LivePhotoState, modifier: Modifier = Modifier) {
                     color = Color.White,
                     strokeWidth = 3.dp,
                 )
+            }
+            state.errorMessage?.let { message ->
+                Surface(
+                    color = Color.Black.copy(alpha = 0.7f),
+                    contentColor = Color.White,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(12.dp),
+                ) {
+                    Text(
+                        message,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    )
+                }
             }
             Surface(
                 color = Color.Black.copy(alpha = 0.55f),
@@ -212,46 +289,248 @@ fun LivePhotoLayer(state: LivePhotoState, modifier: Modifier = Modifier) {
     }
 }
 
+/**
+ * 用 TextureView + Google 官方 Media3 / ExoPlayer 播放实况。
+ *
+ * 之前用 VideoView（SurfaceView）：详情页外层套了 graphicsLayer（预测性返回的缩放/淡出），
+ * SurfaceView 在这种离屏图层里容易整个黑掉；TextureView 把视频画进视图层，和详情页一起合成，
+ * 不依赖独立 Surface / 窗口层级。准备、首帧、错误都会写到 LivePreviewLog。
+ */
 @Composable
-private fun LiveVideoPlayer(file: File, onFinished: () -> Unit, modifier: Modifier) {
+private fun LiveVideoPlayer(
+    file: File,
+    onFinished: () -> Unit,
+    onError: (String) -> Unit,
+    modifier: Modifier,
+) {
+    val context = LocalContext.current
     val currentOnFinished by rememberUpdatedState(onFinished)
-    val holder = remember { VideoHolder() }
-    DisposableEffect(file) {
-        onDispose {
-            holder.view?.stopPlayback()
-            holder.view = null
-        }
+    val currentOnError by rememberUpdatedState(onError)
+    val controller = remember(file) {
+        LiveVideoController(
+            context = context,
+            file = file,
+            onFinished = { currentOnFinished() },
+            onError = { currentOnError(it) },
+        )
+    }
+    DisposableEffect(controller) {
+        onDispose { controller.release() }
     }
     AndroidView(
         modifier = modifier.background(Color.Black),
         factory = { ctx ->
-            VideoView(ctx).apply {
-                setOnPreparedListener { mp ->
-                    mp.isLooping = false
-                    start()
-                }
-                setOnCompletionListener { currentOnFinished() }
-                setOnErrorListener { _, _, _ ->
-                    currentOnFinished()
-                    true
-                }
-                setVideoPath(file.absolutePath)
-                tag = file.absolutePath
-                start()
-                holder.view = this
+            AspectTextureView(ctx).apply {
+                surfaceTextureListener = controller
+                controller.bind(this)
             }
         },
-        update = { videoView ->
-            if (videoView.tag != file.absolutePath) {
-                videoView.tag = file.absolutePath
-                videoView.setVideoPath(file.absolutePath)
-            }
+        update = { view ->
+            controller.bind(view)
         },
     )
 }
 
-private class VideoHolder {
-    var view: VideoView? = null
+/** TextureView 的 SurfaceTexture 生命周期 + ExoPlayer 控制。 */
+private class LiveVideoController(
+    private val context: Context,
+    private val file: File,
+    private val onFinished: () -> Unit,
+    private val onError: (String) -> Unit,
+) : TextureView.SurfaceTextureListener, Player.Listener {
+
+    private val main = Handler(Looper.getMainLooper())
+    private var view: AspectTextureView? = null
+    private var surface: Surface? = null
+    private var player: ExoPlayer? = null
+    private var ready = false
+    private var rendered = false
+    private var released = false
+
+    private val frameTimeout = Runnable {
+        if (!released && !rendered) {
+            LivePreviewLog.write(context, "timeout: no first frame after ${FIRST_FRAME_TIMEOUT_MS}ms (ready=$ready)")
+            fail("视频没有渲染出画面")
+        }
+    }
+
+    fun bind(textureView: AspectTextureView) {
+        if (released) return
+        view = textureView
+        textureView.surfaceTextureListener = this
+        if (textureView.isAvailable && surface == null) {
+            textureView.surfaceTexture?.let { onSurfaceTextureAvailable(it, textureView.width, textureView.height) }
+        }
+        player?.videoSize?.let { size ->
+            if (size.width > 0 && size.height > 0) textureView.setVideoSize(size.width, size.height)
+        }
+    }
+
+    override fun onSurfaceTextureAvailable(surfaceTexture: SurfaceTexture, width: Int, height: Int) {
+        if (released) return
+        LivePreviewLog.write(context, "surface available ${width}x${height}")
+        surface?.release()
+        surface = Surface(surfaceTexture)
+        startPlayerIfReady()
+    }
+
+    override fun onSurfaceTextureSizeChanged(surfaceTexture: SurfaceTexture, width: Int, height: Int) {
+        view?.requestLayout()
+    }
+
+    override fun onSurfaceTextureDestroyed(surfaceTexture: SurfaceTexture): Boolean {
+        LivePreviewLog.write(context, "surface destroyed")
+        stopPlayer()
+        return true
+    }
+
+    override fun onSurfaceTextureUpdated(surfaceTexture: SurfaceTexture) {
+        if (!rendered && player != null && ready) {
+            rendered = true
+            main.removeCallbacks(frameTimeout)
+            LivePreviewLog.write(context, "first frame rendered (texture updated)")
+        }
+    }
+
+    private fun startPlayerIfReady() {
+        if (released || player != null || surface == null) return
+        try {
+            LivePreviewLog.write(
+                context,
+                "ExoPlayer prepare file=${file.absolutePath} exists=${file.isFile} len=${file.length()} readable=${file.canRead()}",
+            )
+            val p = ExoPlayer.Builder(context).build()
+            player = p
+            p.addListener(this)
+            p.setVideoSurface(surface)
+            p.setMediaItem(MediaItem.fromUri(Uri.fromFile(file)))
+            p.playWhenReady = true
+            p.prepare()
+            main.removeCallbacks(frameTimeout)
+            main.postDelayed(frameTimeout, FIRST_FRAME_TIMEOUT_MS)
+            LivePreviewLog.write(context, "ExoPlayer prepare() called, playWhenReady=true")
+        } catch (t: Throwable) {
+            LivePreviewLog.write(context, "prepare exception: ${t.javaClass.simpleName}: ${t.message}")
+            fail("视频准备失败（${t.javaClass.simpleName}）")
+        }
+    }
+
+    override fun onPlaybackStateChanged(playbackState: Int) {
+        val name = when (playbackState) {
+            Player.STATE_IDLE -> "IDLE"
+            Player.STATE_BUFFERING -> "BUFFERING"
+            Player.STATE_READY -> "READY"
+            Player.STATE_ENDED -> "ENDED"
+            else -> playbackState.toString()
+        }
+        val p = player
+        LivePreviewLog.write(
+            context,
+            "onPlaybackStateChanged $name duration=${p?.duration} size=${p?.videoSize?.width}x${p?.videoSize?.height}",
+        )
+        when (playbackState) {
+            Player.STATE_READY -> ready = true
+            Player.STATE_ENDED -> {
+                main.removeCallbacks(frameTimeout)
+                if (!released) onFinished()
+            }
+        }
+    }
+
+    override fun onRenderedFirstFrame() {
+        if (!rendered) {
+            rendered = true
+            main.removeCallbacks(frameTimeout)
+            LivePreviewLog.write(context, "first frame rendered (ExoPlayer onRenderedFirstFrame)")
+        }
+    }
+
+    override fun onVideoSizeChanged(videoSize: VideoSize) {
+        LivePreviewLog.write(
+            context,
+            "onVideoSizeChanged ${videoSize.width}x${videoSize.height} rotation=${videoSize.unappliedRotationDegrees}",
+        )
+        view?.setVideoSize(videoSize.width, videoSize.height)
+    }
+
+    override fun onPlayerError(error: PlaybackException) {
+        LivePreviewLog.write(
+            context,
+            "onPlayerError code=${error.errorCode} name=${error.errorCodeName} message=${error.message}",
+        )
+        fail("视频播放失败（${error.errorCodeName}）")
+    }
+
+    override fun onIsPlayingChanged(isPlaying: Boolean) {
+        LivePreviewLog.write(context, "onIsPlayingChanged=$isPlaying")
+    }
+
+    private fun stopPlayer() {
+        main.removeCallbacks(frameTimeout)
+        val p = player
+        player = null
+        ready = false
+        rendered = false
+        if (p != null) {
+            runCatching { p.removeListener(this) }
+            runCatching { p.stop() }
+            runCatching { p.clearVideoSurface() }
+            runCatching { p.release() }
+        }
+        runCatching { surface?.release() }
+        surface = null
+    }
+
+    private fun fail(message: String) {
+        if (released) return
+        LivePreviewLog.write(context, "fail: $message")
+        stopPlayer()
+        onError(message)
+    }
+
+    fun release() {
+        if (released) return
+        released = true
+        LivePreviewLog.write(context, "release")
+        stopPlayer()
+        view = null
+    }
+
+    private companion object {
+        const val FIRST_FRAME_TIMEOUT_MS = 4000L
+    }
+}
+
+/** 保持视频比例居中显示的 TextureView（和原 VideoView 的 FIT_CENTER 类似）。 */
+private class AspectTextureView(context: Context) : TextureView(context) {
+    private var videoWidth = 0
+    private var videoHeight = 0
+
+    fun setVideoSize(width: Int, height: Int) {
+        if (width <= 0 || height <= 0) return
+        if (width == videoWidth && height == videoHeight) return
+        videoWidth = width
+        videoHeight = height
+        updateTransform()
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        updateTransform()
+    }
+
+    private fun updateTransform() {
+        if (videoWidth <= 0 || videoHeight <= 0 || width == 0 || height == 0) return
+        val viewAspect = width.toFloat() / height
+        val videoAspect = videoWidth.toFloat() / videoHeight
+        val matrix = Matrix()
+        if (videoAspect > viewAspect) {
+            matrix.setScale(1f, viewAspect / videoAspect, width / 2f, height / 2f)
+        } else {
+            matrix.setScale(videoAspect / viewAspect, 1f, width / 2f, height / 2f)
+        }
+        setTransform(matrix)
+    }
 }
 
 private fun preparePlayableVideo(context: Context, item: GalleryItem): File? {

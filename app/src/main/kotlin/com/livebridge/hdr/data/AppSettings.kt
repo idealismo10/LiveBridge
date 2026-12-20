@@ -20,6 +20,15 @@ enum class Direction(val label: String) {
     STANDARD_TO_VIVO("公版 → vivo"),
 }
 
+/** vivo → 公版 时的细分目标；AUTO 保持原来按源类型自动决定的行为。 */
+enum class ForwardTarget(val label: String) {
+    AUTO("自动（按源类型）"),
+    ULTRA_HDR_MOTION("公版 Ultra HDR 实况单文件"),
+    VIVO_PAIR_ULTRA_HDR("vivo 实况 + Ultra HDR 双文件"),
+    ULTRA_HDR_ONLY("仅 Ultra HDR 静态图"),
+    MOTION_PHOTO("Motion Photo 单文件"),
+}
+
 /** 相册页的排序方式；记住上次选择。 */
 enum class GallerySort {
     TIME_DESC,
@@ -34,6 +43,8 @@ enum class GallerySort {
 data class AppSettings(
     /** 转换方向 */
     val direction: Direction = Direction.VIVO_TO_STANDARD,
+    /** vivo → 公版 的细分目标 */
+    val forwardTarget: ForwardTarget = ForwardTarget.AUTO,
     /** 相册排序 */
     val sort: GallerySort = GallerySort.TIME_DESC,
     /** 完全离线模式：开启后不访问网络，检查更新不可用 */
@@ -85,7 +96,23 @@ data class AppSettings(
 
     /** 当前方向下这张照片转成什么；转不了返回 null。 */
     fun targetFor(item: ScanItem): Target? = when (direction) {
-        Direction.VIVO_TO_STANDARD -> if (item.canConvert) item.forwardTarget(hasHdr(item)) else null
+        Direction.VIVO_TO_STANDARD -> if (!item.canConvert) null else when (forwardTarget) {
+            ForwardTarget.AUTO -> item.forwardTarget(hasHdr(item))
+            ForwardTarget.ULTRA_HDR_MOTION ->
+                if (item.flavor == com.livebridge.core.Flavor.VIVO_LIVE_HDR && item.video != null && hasHdr(item)) {
+                    Target.ULTRA_HDR_MOTION
+                } else null
+
+            ForwardTarget.VIVO_PAIR_ULTRA_HDR -> item.vivoLiveUltraHdrTarget(hasHdr(item))
+            ForwardTarget.ULTRA_HDR_ONLY ->
+                if (hasHdr(item) &&
+                    (item.flavor == com.livebridge.core.Flavor.VIVO_HDR ||
+                        item.flavor == com.livebridge.core.Flavor.VIVO_LIVE_HDR)
+                ) Target.ULTRA_HDR else null
+
+            ForwardTarget.MOTION_PHOTO ->
+                if (item.flavor.hasMotion && item.video != null) Target.MOTION_PHOTO else null
+        }
         Direction.STANDARD_TO_VIVO -> if (item.skip != com.livebridge.core.SkipReason.CORRUPT) item.reverseTarget() else null
     }
 
@@ -124,6 +151,9 @@ class SettingsStore(context: Context) {
             direction = p.getString(KEY_DIRECTION, null)?.let { name ->
                 runCatching { Direction.valueOf(name) }.getOrNull()
             } ?: d.direction,
+            forwardTarget = p.getString(KEY_FORWARD_TARGET, null)?.let { name ->
+                runCatching { ForwardTarget.valueOf(name) }.getOrNull()
+            } ?: d.forwardTarget,
             sort = p.getString(KEY_SORT, null)?.let { name ->
                 runCatching { GallerySort.valueOf(name) }.getOrNull()
             } ?: d.sort,
@@ -147,6 +177,7 @@ class SettingsStore(context: Context) {
     private fun persist(s: AppSettings) {
         prefs().edit()
             .putString(KEY_DIRECTION, s.direction.name)
+            .putString(KEY_FORWARD_TARGET, s.forwardTarget.name)
             .putString(KEY_SORT, s.sort.name)
             .putBoolean(KEY_OFFLINE_MODE, s.offlineMode)
             .putFloat(KEY_MIN_MAX_GAIN, s.minMaxGain)
@@ -166,6 +197,7 @@ class SettingsStore(context: Context) {
     private companion object {
         const val PREFS = "livebridge_settings"
         const val KEY_DIRECTION = "direction"
+        const val KEY_FORWARD_TARGET = "forward_target"
         const val KEY_SORT = "gallery_sort"
         const val KEY_OFFLINE_MODE = "offline_mode"
         const val KEY_MIN_MAX_GAIN = "min_max_gain"

@@ -45,13 +45,14 @@ vivo 实况和 XDR 本地转标准格式，支持免权限导入、预览与分�
 
 - vivo 实况照片转换：把 JPG + MP4 双文件的 vivo 实况照片转成 Motion Photo 单文件，也能把标准 Motion Photo 拆回 vivo 双文件。
 - XDR / HDR 转换：把 vivo XDR 照片转成 Ultra HDR（ISO 21496-1 增益图）。vivo XDR 只单向转为标准格式，不会反向生成 vivo XDR；公版 Ultra HDR 实况转回 vivo 双文件时会保留原来的标准 Ultra HDR 增益图；也可以输出 Ultra HDR 实况（两者的组合）。
+- 细分转换目标（2.1）：vivo → 公版 下可选「自动 / 公版 Ultra HDR 实况单文件 / vivo 实况 + Ultra HDR 双文件 / 仅 Ultra HDR 静态图 / Motion Photo 单文件」；vivo 实况 + XDR 可输出为仍保留 vivo 实况配对的 JPG + MP4 双文件，其中 JPG 是标准 Ultra HDR、MP4 原样保留。
 - 系统照片选择器导入（2.0）：通过系统照片选择器（或系统文件选择器）选择 JPG 或 MP4，复制到应用私有导入目录。此方式不需要新增读取权限，也不会写入系统相册；在 App 内浏览 DCIM/Camera 仍需要原有相册读取权限。
 - 相册排序（2.0.1）：相册页顶部「排序」下拉支持 时间：晚到早（默认）/ 时间：早到晚 / 名称：A→Z / 名称：Z→A / 大小：大→小 / 大小：小→大，选择会被记住。时间优先取文件名里的相机时间戳，取不到时用文件修改时间。
 - 检查更新（2.0.1）：在 设置 → 关于 中由用户主动点击，使用 HTTPS GET 访问 Gitee 公开 API（https://gitee.com/api/v5/repos/idealismo10/LiveBridge/releases/latest），获取最新发行版信息并与当前版本比较；有新版时可跳转到 Gitee 下载 APK 或打开发行版页面。
 - 完全离线模式（2.0.1）：设置 → 关于 中的开关，默认关闭；开启后不发起任何网络请求，「检查更新」不可用。
 - 高级功能说明（2.0.1）：设置 → 高级 中的 GitHub / Gitee 链接指向 docs/ADVANCED.md，介绍默认隐藏的 HDR 标定参数和实验开关。
-- 应用内分享（2.1）：详情页转换结果区和记录页每条记录新增「分享」按钮，调用 Android 系统分享菜单分享输出文件；单个文件使用 ACTION_SEND，JPG + MP4 双文件使用 ACTION_SEND_MULTIPLE，通过 MediaStore 输出 URI 授予临时读权限，不需要 FileProvider 或新权限。
-- 实况照片预览（2.1）：详情页预览区长按播放（按住播放、松手停止），vivo 实况直接播放配对 MP4，公版 Motion Photo / Ultra HDR Motion 先把内嵌视频流式提取到应用缓存再播放；使用系统 VideoView，退出详情或切换预览页自动停止，「清除记录和缓存」会同时清理预览缓存。
+- 应用内分享（2.1）：详情页转换结果区和记录页每条记录新增「分享」按钮，调用 Android 系统分享菜单分享输出文件；单个文件使用 ACTION_SEND，JPG + MP4 双文件使用 ACTION_SEND_MULTIPLE，通过 MediaStore 输出 URI 授予临时读权限，不需要 FileProvider 或新权限。悬浮小窗 / 分屏时优先用新任务方式启动系统分享面板，若未显示到前台则自动用应用内分享面板兜底。
+- 实况照片预览（2.1）：详情页预览区长按播放（按住播放、松手停止），vivo 实况直接播放配对 MP4，公版 Motion Photo / Ultra HDR Motion 先把内嵌视频流式提取到应用缓存再播放；使用 Google 官方 AndroidX Media3 / ExoPlayer 渲染到 TextureView（本地播放、不联网），退出详情或切换预览页自动停止，「清除记录和缓存」会同时清理预览缓存。
 - 从系统分享菜单导入（2.1）：其他 App 可以把 JPG / MP4 通过系统分享菜单发给实况互通，文件复制到应用私有导入目录后切到相册的「分享」筛选并选中可转文件；单文件会尝试找同目录同名配套文件（拿不到路径时按文件名全局查找，只有唯一命中才采用），MediaStore 找不到时还会在已扫描媒体库里按实况 ID 找回同名 MP4；只导入到视频且没找到 JPG 时会提示同时选择同名 JPG + MP4。单文件没找到配套时，详情页可对导入的 vivo 实况 JPG「补选实况视频」（选择同名 MP4 后复制到同目录同名位置）。
 - 本地转换、进度通知、后台转换前台服务、本地崩溃日志和转换记录。
 
@@ -88,12 +89,13 @@ vivo 实况和 XDR 本地转标准格式，支持免权限导入、预览与分�
 
 ### 2.1（当前版本，2026-12-20）
 
-- 应用内「分享」：详情页转换结果区和记录页每条记录新增「分享」，通过 Android 系统分享菜单分享输出文件；单文件用 ACTION_SEND，JPG + MP4 双文件用 ACTION_SEND_MULTIPLE；使用 MediaStore 输出 URI + 临时读权限，不需要 FileProvider 或新权限。
-- 实况照片预览：详情页预览区长按预览（按住播放、松手停止）；vivo 实况直接播放配对 MP4，公版 Motion Photo / Ultra HDR Motion 通过 core 新增的 `LiveBridge.extractVideoTo` 把内嵌视频流式提取到应用缓存 `cache/live_preview/` 后播放；使用系统 VideoView，退出详情或切换预览页自动停止；「清除记录和缓存」会同时清理 `live_preview`。未新增依赖。
+- 应用内「分享」：详情页转换结果区和记录页每条记录新增「分享」，通过 Android 系统分享菜单分享输出文件；单文件用 ACTION_SEND，JPG + MP4 双文件用 ACTION_SEND_MULTIPLE；使用 MediaStore 输出 URI + 临时读权限，不需要 FileProvider 或新权限。悬浮小窗 / 分屏模式优先用新任务方式启动系统分享面板，若 1 秒内未显示到前台则自动弹出应用内分享面板兜底。
+- 实况照片预览：详情页预览区长按预览（按住播放、松手停止）；vivo 实况直接播放配对 MP4，公版 Motion Photo / Ultra HDR Motion 通过 core 新增的 `LiveBridge.extractVideoTo` 把内嵌视频流式提取到应用缓存 `cache/live_preview/` 后播放；第二轮改用 Google 官方 AndroidX Media3 / ExoPlayer 渲染到 TextureView（本地播放，不联网），退出详情或切换预览页自动停止；「清除记录和缓存」会同时清理 `live_preview`。新增依赖 `androidx.media3:media3-exoplayer:1.11.1`。
 - 系统分享菜单接收：MainActivity 新增 ACTION_SEND / ACTION_SEND_MULTIPLE（image/*、video/*）intent-filter；收到后放入 `ShareInbox`，在同意隐私政策且主界面就绪后由 AppNavHost 导入；导入前用 `SharedMediaResolver` 尝试补出同名配套文件（单张 JPG 找同目录同名 MP4、单张 MP4 找同名 JPG，拿不到相对路径时按文件名全局查、只有唯一命中才采用）；找到后通过现有 `MediaImporter` 导入到应用私有 `files/imported`，再扫描并切到相册的「分享」筛选、显示本次分享的 JPG 并选中可转文件；MediaStore 找不到时用 `SharedMediaCompleter` 在已扫描媒体库里按实况 ID 找回同名 MP4；只导入到视频且没找到 JPG 时提示同时选择同名 JPG + MP4。
 - 补选实况视频：单文件找到同名配套失败时，详情页对导入的 vivo 实况 JPG 显示「补选实况视频」；点「选择 MP4」用系统文件选择器选同名 MP4，复制到与 JPG 同目录同 base 的 `.mp4` 路径，再重新扫描并刷新详情；找不到或没有权限时才出现该入口。
-- 隐私政策、用户协议和 App 内法务文本更新到 2.1，新增分享导入 / 应用内分享的数据处理场景；同意版本由 3 升到 4，升级到 2.1 后需重新同意。2.1 没有新增权限（INTERNET 仍仅用于检查更新），没有新增第三方 SDK，网络行为不变，仍可完全离线。
-- core 测试从 24 个增加到 25 个（新增 `extractVideoToFile`）；当前 core 25 个测试通过、debug / release 构建通过，2.1 已覆盖安装；vivo 相册单文件分享已验证会导入 2 个文件并进入「分享」筛选。用户复测：长按预览仍全程黑屏、悬浮小窗分享面板仍被应用小窗遮挡；2.1 未打标签、未发布，结果以 `docs/HANDOFF.md`、`docs/RELEASE_2.1.md` 为准。
+- 细分转换目标：vivo → 公版 下新增「公版目标」下拉（自动 / 公版 Ultra HDR 实况单文件 / vivo 实况 + Ultra HDR 双文件 / 仅 Ultra HDR 静态图 / Motion Photo 单文件）；新增 `Target.VIVO_PAIR_ULTRA_HDR`，输出 `stem_HDR_LIVE.jpg` + `stem_HDR_LIVE.mp4`，JPG 为标准 Ultra HDR + vivo 最简实况尾块，MP4 原样保留。
+- 隐私政策、用户协议和 App 内法务文本更新到 2.1，新增分享导入 / 应用内分享的数据处理场景和 AndroidX Media3 / ExoPlayer 本地播放组件说明；同意版本由 3 升到 4，升级到 2.1 后需重新同意（2.1 尚未发布，同意版本保持 4）。2.1 没有新增权限（INTERNET 仍仅用于检查更新）；新增 Google 官方 AndroidX Media3 / ExoPlayer（仅本地播放实况，不统计、不联网），未新增统计/广告/数据分析 SDK，网络行为不变，仍可完全离线。
+- core 测试从 24 个增加到 27 个（新增 `extractVideoToFile`、`convertVivoLiveHdrToVivoPairUltraHdr`、`vivoPairUltraHdrRequiresHdrAndVideo`）；当前 core 27 个测试通过、debug / release 构建通过，2.1 第一轮已覆盖安装；vivo 相册单文件分享已验证会导入 2 个文件并进入「分享」筛选。第一轮复测长按预览仍全程黑屏、悬浮小窗分享面板仍在应用小窗后面；第二轮已改用 Media3 / ExoPlayer + TextureView、系统分享新任务启动 + 应用内面板兜底，并新增细分目标，待用户第二批复测；2.1 未打标签、未发布，结果以 `docs/HANDOFF.md`、`docs/RELEASE_2.1.md` 为准。
 
 ### 2.0.1（历史版本，2026-12-20）
 
@@ -120,7 +122,7 @@ vivo 实况和 XDR 本地转标准格式，支持免权限导入、预览与分�
 - **主分类**：工具。如商店有子分类，可考虑「摄影」或「文件转换」。
 - **关键词 / 标签**（按商店规则选用，避免堆砌）：实况照片、动态照片、Live Photo、Motion Photo、Ultra HDR、HDR 照片、vivo、照片转换、格式转换、照片导入。
 - **内容分级**：工具类，无广告、无账号、无社交功能；具体按各商店分级问卷填写。
-- **SDK 披露**：2.1 未新增第三方 SDK（2.0.1 / 2.0 同样未新增）；既有 AndroidX / Compose / Material / Kotlin 基础依赖不含统计、广告或数据分析；检查更新使用系统自带的 `HttpURLConnection` 和 `org.json`，未引入新的第三方库。2.1 的分享和预览使用系统分享菜单、系统文件选择器、MediaStore 和系统 VideoView，未引入新依赖。按各商店隐私合规表单要求如实填写。
+- **SDK 披露**：2.1 新增 Google 官方 AndroidX Media3 / ExoPlayer 1.11.1（Apache License 2.0），仅用于在 App 内本地播放实况预览，不含统计、广告或数据分析，不联网、不收集或上传信息；既有 AndroidX / Compose / Material / Kotlin 基础依赖同样不含统计、广告或数据分析；检查更新使用系统自带的 `HttpURLConnection` 和 `org.json`，未引入其他第三方库。按各商店隐私合规表单要求如实填写。
 
 ## 七、截图与宣传图清单
 
@@ -146,24 +148,24 @@ vivo 实况和 XDR 本地转标准格式，支持免权限导入、预览与分�
 
 ## 八、上架前检查清单
 
-截至 2026-12-20，2.0 的代码、构建和真机验证记录见 `docs/RELEASE_2.0.md`（历史）；2.0.1 的构建和真机验证结果见 `docs/RELEASE_2.0.1.md`（历史）；2.1 已覆盖安装，当前 core 25 个测试通过、debug / release 构建通过；系统相册分享接收已验证。用户复测发现长按预览仍全程黑屏、悬浮小窗分享面板仍被遮挡，2.1 未打标签/未发布；结果以 `docs/HANDOFF.md`、`docs/RELEASE_2.1.md` 为准。以下 `[x]` 表示已确认完成或有条件完成（条件见括注），其余仍需主代理验证或用户完成。应用商店尚未提交，不代表已上架。
+截至 2026-12-20，2.0 的代码、构建和真机验证记录见 `docs/RELEASE_2.0.md`（历史）；2.0.1 的构建和真机验证结果见 `docs/RELEASE_2.0.1.md`（历史）；2.1 第一轮已覆盖安装，当前 core 27 个测试通过、debug / release 构建通过；系统相册分享接收已验证。第一轮复测发现长按预览仍黑屏、悬浮小窗分享面板仍被遮挡；第二轮已改用 Media3 / ExoPlayer + TextureView、系统分享新任务启动 + 应用内面板兜底，并新增细分目标，待用户第二批复测。2.1 未打标签/未发布；结果以 `docs/HANDOFF.md`、`docs/RELEASE_2.1.md` 为准。以下 `[x]` 表示已确认完成或有条件完成（条件见括注），其余仍需主代理验证或用户完成。应用商店尚未提交，不代表已上架。
 
 ### 签名与构建
 
 - [x] 正式签名配置已就绪：1.1 / 2.0 使用同一签名密钥完成 release 构建和真机安装验证（vivo X100s Pro，Android 17）；2.0.1 / 2.1 复用同一签名密钥，密钥和密码不提交到仓库。
 - [x] `versionName = "2.1"`，`versionCode = 11`（以 `app/build.gradle.kts` 为准）；版本号约定：以后每次更新至少递增 0.01（或 0.001）并同步 `versionCode`。
 - [x] 2.0.1 release 构建（R8 / 资源压缩）与安装、覆盖升级验证通过（vivo X100s Pro，Android 17）；APK 和 SHA-256 见 `docs/RELEASE_2.0.1.md`。
-- [x] 2.1 core 25 个测试通过，debug / release 构建通过（以 `docs/HANDOFF.md`、`docs/RELEASE_2.1.md` 为准）。
+- [x] 2.1 core 27 个测试通过，debug / release 构建通过（以 `docs/HANDOFF.md`、`docs/RELEASE_2.1.md` 为准）。
 - [x] 2.1 覆盖安装、同意版本 4、系统相册单文件分享导入 2 个文件并进入「分享」筛选已验证。[ ] 用户复测未通过：长按预览全程黑屏（SDR/HDR 都是）；悬浮小窗模式下应用内分享面板仍在应用小窗后面。[ ] 补选实况视频路径待验证。
 - [x] 确认 AndroidManifest（含 AAR 合并后的 Manifest）权限清单：2.1 未新增权限（`INTERNET` 仍为 2.0.1 新增、仅检查更新）；权限清单与隐私政策、App 内法务文本、商店权限说明一致。
-- [x] 2.1 未新增第三方 SDK；2.0 的依赖核对记录见 `docs/THIRD_PARTY.md`、根目录 `NOTICE`（最终披露仍以实际依赖清单为准）。
+- [x] 2.1 新增 Google 官方 AndroidX Media3 / ExoPlayer（仅本地播放实况，不统计、不联网）；依赖与许可核对记录见 `docs/THIRD_PARTY.md`、根目录 `NOTICE`（最终披露仍以实际依赖清单为准）。
 
 ### 法务与隐私合规
 
 - [x] `docs/PRIVACY.md`、`docs/TERMS.md`、`app/src/main/res/values/strings_legal.xml` 更新到 2.1、更新日期 2026-12-20；补充分享导入 / 应用内分享的数据处理场景；同意版本由 3 升到 4，升级到 2.1 后需重新同意。2.0.1 的 INTERNET 权限、检查更新和完全离线模式说明保留。
 - [ ] 隐私政策 / 用户协议链接公开可访问：推送后确认 GitHub 和 Gitee 镜像 raw 内容为 2.1，分支 `main` 和路径 `docs/PRIVACY.md`、`docs/TERMS.md` 正确；`docs/ADVANCED.md` 镜像同样可访问（2.0.1 时已确认过 2.0.1 内容）。
 - [ ] 各商店隐私合规表单按实际填写：无账号、无广告、不收集或上传个人信息；**声明 INTERNET 权限仅用于用户主动检查更新**；照片和视频仅在本地处理（含从系统分享菜单接收并复制到应用私有目录）；可开启完全离线模式；崩溃日志仅本地保存；未接入第三方统计 / 广告 / 数据分析 SDK；Gitee 作为检查更新使用的第三方服务按商店要求披露。
-- [x] 第三方许可与署名：2.1 未新增第三方 SDK（2.0.1 / 2.0 同样未新增），根目录 `NOTICE` 保持项目版权；既有依赖许可详见 `docs/THIRD_PARTY.md`。
+- [x] 第三方许可与署名：2.1 新增 AndroidX Media3 / ExoPlayer（Apache 2.0），已在根目录 `NOTICE` 添加许可声明，依赖许可详见 `docs/THIRD_PARTY.md`。
 - [ ] 软著、APP 备案 / ICP 备案等资质按各商店和监管要求确认并办理（需用户操作）。
 - [x] 升级安装到 2.0.1 后重新展示隐私政策和用户协议并请用户重新同意（同意版本 2 → 3）已验证，见 `docs/RELEASE_2.0.1.md`。（2.0 的 1 → 2 重新同意已验证，见 `docs/RELEASE_2.0.md`；全新安装的首启同意流程没有单独重装验证。）
 - [x] 升级安装到 2.1 后重新展示隐私政策和用户协议并请用户重新同意（同意版本 3 → 4）已验证（2.1 安装后出现新同意页并同意）。
@@ -176,7 +178,7 @@ vivo 实况和 XDR 本地转标准格式，支持免权限导入、预览与分�
 - [ ] 测试说明：本 App 无账号、无需登录，**无测试账号**；审核人员可按「同意隐私政策 → 授予相册权限 → 选择测试照片 → 转换 → 查看记录」体验；照片选择器导入不需要新增权限；可体验相册排序、详情页实况长按预览、转换结果 / 记录页的「分享」；可从其他 App 通过系统分享菜单发送 JPG / MP4；「检查更新」仅在主动点击时联网，不测试联网功能时可开启「完全离线模式」。
 - [x] 2.0 真机测试记录：照片选择器导入（Android 17 设备：单张 JPG、JPG+MP4、无相册权限导入）、设置中的「清除导入的文件」；转换功能抽测。验证记录见 `docs/RELEASE_2.0.md`（历史）。未覆盖 Android 10、多文件 / 取消 / 超大文件和完整批量回归。
 - [x] 2.0.1 真机验证（部分）：已验相册时间两种排序及切换回默认、检查更新「已是最新」、完全离线模式禁用检查更新、升级后重新同意（版本 3）、新固件 vivo 原片 `version=2200` 识别与扫描缓存重扫；「发现新版本」弹窗/下载跳转、名称/大小排序逐项、断网失败弹窗尚未验；HDR 判定阈值由 core 测试覆盖。详见 `docs/HANDOFF.md`、`docs/RELEASE_2.0.1.md`。
-- [x] 2.1 已覆盖安装；已验证同意版本 4、系统相册单文件分享（自动补齐同名 MP4，导入 2 个文件并进入「分享」筛选）；[ ] 用户复测未通过：长按预览全程黑屏、悬浮小窗分享面板仍在应用小窗后面；[ ] 补选实况视频路径待验证；core 25 个测试与 debug / release 构建通过，详见 `docs/HANDOFF.md`、`docs/RELEASE_2.1.md`。
+- [x] 2.1 第一轮已覆盖安装；已验证同意版本 4、系统相册单文件分享（自动补齐同名 MP4，导入 2 个文件并进入「分享」筛选）；[ ] 第一轮复测未通过：长按预览全程黑屏、悬浮小窗分享面板仍在应用小窗后面；[ ] 第二轮改动（Media3 + TextureView、系统分享新任务 + 应用内面板、细分目标与新双文件目标）待用户复测；[ ] 补选实况视频路径待验证；core 27 个测试与 debug / release 构建通过，详见 `docs/HANDOFF.md`、`docs/RELEASE_2.1.md`。
 - [ ] 截图与宣传图按清单在真机拍摄并上传。
 - [ ] 提交审核、处理驳回和后续版本更新；账号、费用、签名密钥、软著 / 备案材料由用户保管。
 

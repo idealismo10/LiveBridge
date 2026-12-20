@@ -17,6 +17,8 @@ internal object Verify {
         hasGain: Boolean,
         hasVideo: Boolean,
         level: VerifyLevel,
+        /** 视频 / 增益图之后额外追加的 vivo 实况尾块字节数（双文件目标的 JPG 用） */
+        tailLength: Long = 0L,
     ): List<CheckResult> {
         val checks = ArrayList<CheckResult>()
         val outLen = out.length()
@@ -42,16 +44,16 @@ internal object Verify {
                 if (motion == null || motion.length != videoLen) { structureOk = false; sb.append("MotionPhoto Length 与实际不符；") }
             } else if (motion != null) { structureOk = false; sb.append("不应有 MotionPhoto 项；") }
             // 长度链闭合：主图结束 + 增益图 + 视频 == 文件大小
-            val expectedEnd = layout.eoiEnd + (if (hasGain) gainLen else 0L) + (if (hasVideo) videoLen else 0L)
+            val expectedEnd = layout.eoiEnd + (if (hasGain) gainLen else 0L) + (if (hasVideo) videoLen else 0L) + tailLength
             if (expectedEnd != outLen) {
                 structureOk = false
-                sb.append("长度链不闭合 ${layout.eoiEnd}+${gainLen}+${videoLen}≠${outLen}；")
+                sb.append("长度链不闭合 ${layout.eoiEnd}+${gainLen}+${videoLen}+${tailLength}≠${outLen}；")
             }
             // SOI/EOI 合法
             val head = Io.readAt(out, 0, 2)
             val tailBytes = if (hasVideo) Io.readAt(out, outLen - 4, 4) else null
             if (head[0] != 0xFF.toByte() || head[1] != 0xD8.toByte()) { structureOk = false; sb.append("SOI 非法；") }
-            if (!hasVideo) {
+            if (!hasVideo && tailLength == 0L) {
                 val last = Io.readAt(out, outLen - 2, 2)
                 if (last[0] != 0xFF.toByte() || last[1] != 0xD9.toByte()) { structureOk = false; sb.append("EOI 非法；") }
             }

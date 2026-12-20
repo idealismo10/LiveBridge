@@ -106,4 +106,6 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.0")
     // LifecycleEventEffect / LocalLifecycleOwner：页面恢复时重新检查权限状态
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.0")
+    // 实况长按预览：Google 官方 Media3 / ExoPlayer（渲染到 TextureView，不新增权限、不联网）
+    implementation("androidx.media3:media3-exoplayer:1.11.1")
 }

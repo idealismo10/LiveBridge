@@ -35,6 +35,7 @@ import com.livebridge.hdr.ui.gallery.GalleryPermission
 import com.livebridge.hdr.ui.gallery.PhotoAccess
 import com.livebridge.hdr.ui.history.HistoryScreen
 import com.livebridge.hdr.ui.settings.SettingsScreen
+import com.livebridge.hdr.ui.share.InAppShareSheet
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -70,6 +71,7 @@ fun AppNavHost() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val sharedUris by ShareInbox.uris.collectAsState()
+    val sharePanel by viewModel.sharePanel.collectAsState()
 
     // 系统分享进来：先尝试补出同名 JPG/MP4，再导入到应用私有目录并重新扫描。
     LaunchedEffect(sharedUris) {
@@ -163,6 +165,13 @@ fun AppNavHost() {
                 viewModel = viewModel,
                 item = opened,
                 onBack = { detailKey = null },
+            )
+        }
+        sharePanel?.let { panel ->
+            InAppShareSheet(
+                state = panel,
+                viewModel = viewModel,
+                onDismiss = viewModel::dismissSharePanel,
             )
         }
     }

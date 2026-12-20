@@ -40,6 +40,10 @@
     <string name="action_select_all">全选</string>
     <string name="action_share">分享</string>
     <string name="share_choose_title">分享到</string>
+    <string name="share_loading_targets">正在查找可分享的应用…</string>
+    <string name="share_no_targets">没有找到可直接分享的应用，可以试试系统分享面板</string>
+    <string name="share_open_system">使用系统分享面板</string>
+    <string name="share_target_opened">已打开「%1$s」，收起小窗即可查看</string>
     <string name="share_import_failed">导入分享的文件失败</string>
     <string name="share_import_video_only">已导入 %1$d 个视频；未找到同名 JPG，请同时选择同名的 JPG 和 MP4</string>
     <string name="action_cancel">取消</string>
@@ -60,6 +64,7 @@
     <!-- 方向开关 / 多选 / 转换进度 -->
     <string name="direction_forward_hint">转成别的手机也能看的格式，HDR 也能转</string>
     <string name="direction_reverse_hint">把别处拍的实况拆回 vivo 双文件（公版 HDR 会保留）</string>
+    <string name="gallery_forward_target">公版目标</string>
     <string name="selection_summary">已选 %1$d 张 · 可转 %2$d 张</string>
     <string name="selection_some_skipped">有 %1$d 张在当前方向不能转</string>
     <string name="badge_vivo">vivo</string>
@@ -97,12 +102,14 @@
     <string name="detail_why_no_hdr">这张没有可转换的 HDR 信息</string>
     <string name="detail_why_already_vivo">已经是 vivo 格式了。想转成公版，把方向切到「vivo → 公版」</string>
     <string name="detail_why_hdr_one_way">这张 Ultra HDR 没有配对视频，无法转成 vivo 双文件（HDR 不会转成 vivo XDR）</string>
+    <string name="detail_why_target_not_applicable">当前公版目标不适用于这张照片，换一个公版目标或选「自动」</string>
     <string name="detail_why_plain">这是普通照片，不需要转换</string>
     <string name="detail_compat_title">兼容提示</string>
     <string name="detail_compat_motion">对方设备支持 Motion Photo / 动态照片时能看到实况；部分聊天软件会把它压成静态图，发送原图更可靠。</string>
     <string name="detail_compat_ultra_hdr">支持 Ultra HDR 的手机和相册会显示 HDR 提亮；旧设备或不支持的 App 会按普通 SDR 照片显示。</string>
     <string name="detail_compat_ultra_hdr_motion">对方需要同时支持 Ultra HDR 和 Motion Photo；只支持其中一项时，可能只能看到静态 HDR 或普通实况。</string>
     <string name="detail_compat_vivo_pair">这是 vivo 双文件格式；公版 Ultra HDR 实况转回时会保留原来的标准 Ultra HDR 增益图，支持 Ultra HDR 的设备和相册仍能看到 HDR；vivo XDR 不会被反向生成。</string>
+    <string name="detail_compat_vivo_pair_ultra_hdr">保留 vivo 实况配对（JPG + MP4），JPG 换成标准 Ultra HDR：支持 Ultra HDR 的设备能看到 HDR；vivo 相册仍按双文件识别实况，是否显示 HDR 取决于相册对标准 Ultra HDR 的支持。</string>
 
     <!-- 设置：高级 -->
     <string name="settings_section_advanced">高级</string>

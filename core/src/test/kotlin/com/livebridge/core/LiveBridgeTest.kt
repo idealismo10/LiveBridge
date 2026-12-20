@@ -291,6 +291,81 @@ class LiveBridgeTest {
     }
 
     @Test
+    fun convertVivoLiveHdrToVivoPairUltraHdr() {
+        val jpgSrc = sample("vivo_live_mask.jpg")
+        val mp4Src = sample("vivo_live_mask.mp4")
+        val item = scanItem(jpgSrc, mp4Src)
+        val out = File(System.getProperty("java.io.tmpdir"), "lb-test-${System.nanoTime()}").apply { mkdirs() }
+        try {
+            assertEquals(Target.VIVO_PAIR_ULTRA_HDR, item.vivoLiveUltraHdrTarget(hasHdr = true))
+            val r = LiveBridge.convert(
+                item, out, ConvertOptions(Target.VIVO_PAIR_ULTRA_HDR, verify = VerifyLevel.FULL), imageIoDecoder(),
+            )
+            assertTrue(r.ok, "convert failed: ${r.message} / ${r.checks}")
+            assertEquals(2, r.outputs.size)
+            val jpg = r.outputs.first { it.extension == "jpg" }
+            val mp4 = r.outputs.first { it.extension == "mp4" }
+            assertEquals(jpgSrc.nameWithoutExtension + "_HDR_LIVE.jpg", jpg.name)
+            assertEquals(mp4Src.nameWithoutExtension + "_HDR_LIVE.mp4", mp4.name)
+
+            // 配对 MP4 原样保留（逐字节），ID 不变
+            assertEquals(mp4Src.length(), mp4.length())
+            assertTrue(Io.compareRange(mp4Src, 0L, mp4, 0L, mp4Src.length()))
+            val mp4Id = Mp4.parse(mp4).livePhotoId
+            assertNotNull(mp4Id)
+
+            // JPG：标准 Ultra HDR（Primary + GainMap）+ vivo 实况尾块
+            val back = LiveBridge.probe(jpg, mp4)
+            assertEquals(Flavor.ULTRA_HDR, back.flavor, "${back.warnings}")
+            assertEquals(SkipReason.ALREADY_STANDARD, back.skip)
+            assertEquals("1.0", back.xmp?.hdrgmVersion)
+            assertEquals(listOf("Primary", "GainMap"), back.xmp?.container?.map { it.semantic })
+            assertNotNull(back.xmp?.container?.first { it.semantic == "GainMap" })
+            // vivo 尾块里的 ID 与 MP4 一致
+            assertEquals(mp4Id, back.vivo?.livePhotoId)
+
+            // 主图像素数据不变；增益图能解码；MPF 偏移指向增益图起点
+            val srcLayout = Jpeg.scan(jpgSrc)
+            val outLayout = Jpeg.scan(jpg)
+            assertTrue(Io.compareRange(jpgSrc, srcLayout.firstSos, jpg, outLayout.firstSos, srcLayout.eoiEnd - srcLayout.firstSos))
+            val outMpf = Mpf.parse(jpg, outLayout)!!
+            assertEquals(2, back.mpf.size)
+            assertEquals(outLayout.eoiEnd, outMpf.tiffOffset + back.mpf[1].offset)
+            val gm = LiveBridge.extractGainMap(jpg)
+            assertNotNull(gm)
+            assertNotNull(ImageIO.read(gm.inputStream()))
+            // 增益图之后紧跟 vivo 最简实况尾块：长度链 = 主图 + 增益图 + 尾块
+            val tailLen = jpg.length() - outLayout.eoiEnd - back.mpf[1].size
+            assertTrue(tailLen > 0)
+            assertEquals(mp4Id, VivoTail.parse(jpg, outLayout.eoiEnd)?.cameralbumId)
+
+            assertTrue(r.checks.all { it.passed }, "${r.checks}")
+            assertEquals(6, r.checks.size)
+        } finally {
+            Io.deleteRecursively(out)
+        }
+    }
+
+    @Test
+    fun vivoPairUltraHdrRequiresHdrAndVideo() {
+        val noHdr = scanItem(sample("vivo_live_nomask.jpg"), sample("vivo_live_nomask.mp4"))
+        assertNull(noHdr.vivoLiveUltraHdrTarget(hasHdr = false))
+        val out = File(System.getProperty("java.io.tmpdir"), "lb-test-${System.nanoTime()}").apply { mkdirs() }
+        try {
+            val r = LiveBridge.convert(
+                noHdr, out, ConvertOptions(Target.VIVO_PAIR_ULTRA_HDR, verify = VerifyLevel.FAST), imageIoDecoder(),
+            )
+            assertFalse(r.ok)
+            assertEquals(SkipReason.NO_HDR, r.skip)
+            assertTrue(out.listFiles().isNullOrEmpty())
+            val noVideo = scanItem(sample("vivo_live_mask.jpg"), null)
+            assertNull(noVideo.vivoLiveUltraHdrTarget(hasHdr = true))
+        } finally {
+            Io.deleteRecursively(out)
+        }
+    }
+
+    @Test
     fun maxGainBelowThresholdIsRejected() {
         val item = scanItem(sample("vivo_live_nomask.jpg"), sample("vivo_live_nomask.mp4"))
         val out = File(System.getProperty("java.io.tmpdir"), "lb-test-${System.nanoTime()}").apply { mkdirs() }
@@ -411,12 +486,16 @@ class LiveBridgeTest {
         assertEquals(Target.ULTRA_HDR_MOTION, live.forwardTarget(hasHdr = true))
         assertEquals(Target.MOTION_PHOTO, live.forwardTarget(hasHdr = false))
         assertNull(live.reverseTarget())
+        assertEquals(Target.VIVO_PAIR_ULTRA_HDR, live.vivoLiveUltraHdrTarget(hasHdr = true))
+        assertNull(live.vivoLiveUltraHdrTarget(hasHdr = false))
         // 实况但没给配对视频：只转 HDR
         val noVideo = scanItem(sample("vivo_live_mask.jpg"), null)
         assertEquals(Target.ULTRA_HDR, noVideo.forwardTarget(hasHdr = true))
+        assertNull(noVideo.vivoLiveUltraHdrTarget(hasHdr = true))
         val hdr = scanItem(sample("vivo_hdr_strong.jpg"), null)
         assertEquals(Target.ULTRA_HDR, hdr.forwardTarget(hasHdr = true))
         assertNull(hdr.forwardTarget(hasHdr = false))
+        assertNull(hdr.vivoLiveUltraHdrTarget(hasHdr = true))
         val std = scanItem(sample("std_hdr_motion_small.jpg"), null)
         assertNull(std.forwardTarget(hasHdr = true))
         assertEquals(Target.VIVO_PAIR, std.reverseTarget())

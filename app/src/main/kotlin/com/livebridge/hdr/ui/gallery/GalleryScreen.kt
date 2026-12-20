@@ -95,6 +95,7 @@ import com.livebridge.hdr.data.GalleryAccess
 import com.livebridge.hdr.data.GalleryItem
 import com.livebridge.hdr.data.GallerySort
 import com.livebridge.hdr.data.MediaImporter
+import com.livebridge.hdr.data.ForwardTarget
 import com.livebridge.hdr.data.sorted
 import com.livebridge.hdr.platform.ThumbnailLoader
 import com.livebridge.hdr.ui.theme.expressiveBlobShape
@@ -446,6 +447,9 @@ fun GalleryScreen(viewModel: MainViewModel, onOpenDetail: (GalleryItem) -> Unit)
                 )
             }
             DirectionSwitch(direction = direction, onChange = viewModel::setDirection)
+            if (direction == Direction.VIVO_TO_STANDARD) {
+                TargetRow(current = settings.forwardTarget, onChange = viewModel::setForwardTarget)
+            }
             FilterRow(
                 current = filter,
                 direction = direction,
@@ -776,6 +780,65 @@ private fun FilterRow(
                     )
                 },
             )
+        }
+    }
+}
+
+@Composable
+private fun TargetRow(current: ForwardTarget, onChange: (ForwardTarget) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = 20.dp, end = 20.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            stringResource(R.string.gallery_forward_target),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.width(8.dp))
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+            TextButton(
+                onClick = { expanded = true },
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
+                Text(
+                    current.label,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.width(4.dp))
+                Icon(
+                    painterResource(R.drawable.ic_expand_more),
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                ForwardTarget.entries.forEach { option ->
+                    DropdownMenuItem(
+                        text = { Text(option.label) },
+                        leadingIcon = {
+                            if (option == current) {
+                                Icon(
+                                    painterResource(R.drawable.ic_check),
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            } else {
+                                Spacer(Modifier.size(18.dp))
+                            }
+                        },
+                        onClick = {
+                            expanded = false
+                            onChange(option)
+                        },
+                    )
+                }
+            }
         }
     }
 }

@@ -8,8 +8,9 @@
 > 2026-12-20 晚：2.0.1 已实现：相册排序、检查更新与完全离线模式、高级功能说明链接、
 > HDR 判定阈值修复和新固件扫描修复；详见下面 2.0.1 小节。
 > 2026-12-20 晚：2.1 代码已实现并覆盖安装（当前版本 2.1，versionCode 11，未打标签/未发布）；
-> 系统相册分享已验证，但用户复测长按预览仍全程黑屏、悬浮小窗分享面板仍被遮挡；
-> 下一轮修复并实现新需求（vivo livephoto+XDR → vivo livephoto+Ultra HDR，目标选项细分）。
+> 系统相册分享已验证。第一轮复测长按预览黑屏、悬浮小窗分享面板被遮挡；第二轮改用
+> Media3 / ExoPlayer + TextureView、系统分享新任务启动 + 应用内面板兜底，并实现
+> vivo livephoto+XDR → vivo livephoto+Ultra HDR 新目标与公版目标细分，尚待用户第二批复测。
 
 ## 1.0 已实现（2026-12-20）
 
@@ -103,18 +104,18 @@
 
 ## 2.1 开发内容（进行中，未发布，用户复测发现遗留问题）
 
-当前版本 **2.1**（`versionCode = 11`、`versionName = "2.1"`），2.0.1 已发布。2.1 已覆盖安装到 vivo X100s Pro，但**未打 `v2.1` 标签、未发布**；core 25 个测试通过、debug / release 构建通过。vivo 相册分享单文件到本 App 已实测会导入 2 个文件并进入「分享」筛选。**用户复测（2026-12-20 晚）：长按预览整个按住期间仍黑屏（SDR/HDR 都是）；应用内分享全屏正常、悬浮小窗模式下分享面板仍在应用小窗后面；系统分享接收确认没问题。**详见 `docs/NEXT_SESSION_PROMPT.md` 的“最新用户复测与下一轮任务”。
+当前版本 **2.1**（`versionCode = 11`、`versionName = "2.1"`），2.0.1 已发布。2.1 已覆盖安装到 vivo X100s Pro，但**未打 `v2.1` 标签、未发布**；第二轮 core 27 个测试通过、debug / release 构建通过。vivo 相册分享单文件到本 App 已实测会导入 2 个文件并进入「分享」筛选。第一轮复测：长按预览整个按住期间仍黑屏；应用内分享全屏正常、悬浮小窗模式下分享面板仍在应用小窗后面；系统分享接收确认没问题。**第二轮改用 Media3 / ExoPlayer + TextureView、系统分享新任务启动 + 应用内面板兜底，并新增细分转换目标与 vivo 实况 + Ultra HDR 双文件目标，尚待用户第二批复测。**
 
 - **应用内「分享」**：详情页转换结果区和记录页每条记录新增「分享」，用 Android 系统分享菜单（`Intent.createChooser`）分享输出文件；单文件用 `ACTION_SEND`，JPG + MP4 双文件用 `ACTION_SEND_MULTIPLE`；通过 MediaStore 输出 URI + 临时读权限，不需要 FileProvider 或新权限。
-- **实况照片预览**：详情页预览区长按预览（按住播放、松手停止）；vivo 实况直接播放配对 MP4，公版 Motion Photo / Ultra HDR Motion 用 core 新增的 `LiveBridge.extractVideoTo` 把内嵌视频流式提取到应用缓存 `cache/live_preview/` 后再播放；系统 VideoView 播放，退出详情或切换预览页自动停止；「清除记录和缓存」同时清理 `live_preview`。不新增依赖。
+- **实况照片预览**：详情页预览区长按预览（按住播放、松手停止）；vivo 实况直接播放配对 MP4，公版 Motion Photo / Ultra HDR Motion 用 core 新增的 `LiveBridge.extractVideoTo` 把内嵌视频流式提取到应用缓存 `cache/live_preview/` 后再播放；第二轮改用 Google 官方 AndroidX Media3 / ExoPlayer 渲染到 TextureView，退出详情或切换预览页自动停止；「清除记录和缓存」同时清理 `live_preview`。状态写到应用专属外部目录日志，4 秒无首帧会提示错误。
+- **细分转换目标**：保留方向开关；vivo → 公版下新增「公版目标」：自动 / 公版 Ultra HDR 实况单文件 / vivo 实况 + Ultra HDR 双文件 / 仅 Ultra HDR 静态图 / Motion Photo 单文件。新增 `Target.VIVO_PAIR_ULTRA_HDR`：输出 `stem_HDR_LIVE.jpg` + `stem_HDR_LIVE.mp4`，JPG 为标准 Ultra HDR（保留主图熵编码，vivo 蒙版合成增益图，追加 vivo 最简实况尾块，ID 沿用 MP4），MP4 原样保留。
 - **系统分享菜单接收**：MainActivity 新增 `ACTION_SEND` / `ACTION_SEND_MULTIPLE`（`image/*`、`video/*`）intent-filter；收到后放 `ShareInbox`，同意隐私政策且主界面就绪后由 AppNavHost 导入。导入前用 `SharedMediaResolver` 尝试补出同名配套文件：单张 JPG 找同目录同名 MP4、单张 MP4 找同名 JPG；拿不到相对路径时按文件名全局查，只有唯一命中才采用。找到后一起用现有 `MediaImporter` 导入到应用私有 `files/imported`，再扫描并切到相册的「分享」筛选、显示本次分享的 JPG 并自动选中可转文件；MediaStore 找不到时用 `SharedMediaCompleter` 在已扫描媒体库里按实况 ID 找回同名 MP4；只导入到视频且没找到 JPG 时提示用户同时选同名 JPG + MP4。
 - **补选实况视频**：单文件找到同名配套失败时，详情页对导入的 vivo 实况 JPG 显示「补选实况视频」；点「选择 MP4」用系统文件选择器选同名 MP4，用 `MediaImporter.importTo` 直接复制到与 JPG 同目录同 base 的 `.mp4` 路径（绕开 `ImportStore.allocate` 的冲突后缀，否则配不上），再重新扫描并刷新详情。找不到 / 没权限时才出现这个入口。
-- **合规 / 同意版本**：同意版本从 3 升到 4（新增分享导入 / 应用内分享的数据处理场景；升级到 2.1 需重新同意）；2.1 没有新增权限（2.0.1 已有 `INTERNET`，仅检查更新），没有新增第三方 SDK；网络行为不变，仍可完全离线。
-- **测试与新增文件**：core 测试从 24 个增加到 25 个（新增 `extractVideoToFile`）；新增 `data/ShareInbox.kt`、`data/SharedMediaResolver.kt`、`data/SharedMediaCompleter.kt`、`ui/detail/LivePhotoPreview.kt`；修改了 MainActivity / AndroidManifest / AppNavHost / MainViewModel / MediaImporter / MediaOutput / DetailScreen / HistoryScreen / ConsentScreen 等。
-- **下一轮待办 / 新需求**：
-  - 修复长按预览黑屏（不要再只改 HDR 色彩模式，重点换/排查 `MediaPlayer + TextureView` 等视图方案）。
-  - 解决或确认悬浮小窗模式下应用内分享面板被遮挡的问题。
-  - 新需求：把 vivo livephoto + vivoXDR 的动图转为 vivo livephoto + Ultra HDR（保留 vivo 双文件实况配对，JPG 使用标准 Ultra HDR 增益图），并把转换目标选项做细；先和用户确认目标清单与命名。
+- **合规 / 同意版本**：同意版本从 3 升到 4（新增分享导入 / 应用内分享的数据处理场景；升级到 2.1 需重新同意）；2.1 没有新增权限（2.0.1 已有 `INTERNET`，仅检查更新）；第二轮新增 Google 官方 AndroidX Media3 / ExoPlayer 用于本地播放实况预览（不统计、不联网），并已更新隐私政策 / 协议 / 法务文本 / THIRD_PARTY / NOTICE（2.1 未发布，同意版本保持 4）；网络行为不变，仍可完全离线。
+- **测试与新增文件**：core 测试从 24 个增加到 27 个（新增 `extractVideoToFile`、`convertVivoLiveHdrToVivoPairUltraHdr`、`vivoPairUltraHdrRequiresHdrAndVideo`）；新增 `data/ShareInbox.kt`、`data/SharedMediaResolver.kt`、`data/SharedMediaCompleter.kt`、`ui/detail/LivePhotoPreview.kt`、`ui/share/SharePanel.kt`、`platform/ShareDebug.kt`；修改了 MainActivity / AndroidManifest / AppNavHost / MainViewModel / MediaImporter / MediaOutput / DetailScreen / HistoryScreen / ConsentScreen / AppSettings / GalleryScreen / strings 等；`VivoTail.parse` cameralbum 偏移修复。
+- **下一轮待办 / 待验证**：
+  - 用户第二批复测：长按预览（Media3 + TextureView）、悬浮小窗系统分享（新任务启动 + 应用内面板兜底）、新双文件目标在 vivo 相册的实况识别与 Ultra HDR 显示、其他公版子目标与计数。
+  - 用户确认后再打 `v2.1` 标签并发布。
 
 ## 2.0 延后 / 后续版本候选（选型与难度评估）
 

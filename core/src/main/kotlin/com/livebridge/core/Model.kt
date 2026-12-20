@@ -76,6 +76,13 @@ data class ScanItem(
         else -> null
     }
 
+    /**
+     * 新目标：vivo 实况 + XDR 双文件 → 仍保留 vivo 实况配对（JPG + MP4），
+     * 但 JPG 换成标准 Ultra HDR（主图 + 增益图 + vivo 最简实况尾块），MP4 原样保留。
+     */
+    fun vivoLiveUltraHdrTarget(hasHdr: Boolean): Target? =
+        if (flavor == Flavor.VIVO_LIVE_HDR && video != null && hasHdr) Target.VIVO_PAIR_ULTRA_HDR else null
+
     /** 往 vivo 转时的目标：只有带视频的标准格式能拆回双文件；HDR 只能单向，转不回来。 */
     fun reverseTarget(): Target? = when (flavor) {
         Flavor.MOTION_PHOTO, Flavor.ULTRA_HDR_MOTION -> Target.VIVO_PAIR
@@ -169,6 +176,8 @@ enum class Target(val label: String) {
     ULTRA_HDR_MOTION("Ultra HDR 实况"),
     /** 反向：Motion Photo → vivo 双文件 */
     VIVO_PAIR("vivo 双文件"),
+    /** vivo 实况 + XDR → 仍保留 vivo 实况双文件，JPG 为标准 Ultra HDR */
+    VIVO_PAIR_ULTRA_HDR("vivo 实况 + Ultra HDR（双文件）"),
 }
 
 enum class VerifyLevel { FULL, FAST }

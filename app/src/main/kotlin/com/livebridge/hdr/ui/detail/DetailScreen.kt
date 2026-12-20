@@ -92,6 +92,7 @@ import com.livebridge.hdr.R
 import com.livebridge.hdr.convert.ConvertManager
 import com.livebridge.hdr.convert.ConvertTask
 import com.livebridge.hdr.data.Direction
+import com.livebridge.hdr.data.ForwardTarget
 import com.livebridge.hdr.data.GalleryItem
 import com.livebridge.hdr.data.ImportStore
 import com.livebridge.hdr.data.MediaImporter
@@ -269,6 +270,7 @@ fun DetailScreen(viewModel: MainViewModel, item: GalleryItem, onBack: () -> Unit
                         SummaryCard(
                             report = report,
                             direction = settings.direction,
+                            forwardTarget = settings.forwardTarget,
                             target = target,
                             task = task,
                             output = output,
@@ -484,6 +486,7 @@ private fun Placeholder(text: String) {
 private fun SummaryCard(
     report: AssetReport,
     direction: Direction,
+    forwardTarget: ForwardTarget,
     target: Target?,
     task: ConvertTask?,
     output: OutputRef?,
@@ -497,7 +500,7 @@ private fun SummaryCard(
         if (target != null) {
             InfoRow(stringResource(R.string.detail_will_be), target.label)
         } else {
-            InfoRow(stringResource(R.string.detail_cannot), whyNot(report, direction))
+            InfoRow(stringResource(R.string.detail_cannot), whyNot(report, direction, forwardTarget))
         }
         if (task != null) {
             Spacer(Modifier.height(8.dp))
@@ -573,11 +576,12 @@ private fun compatHint(target: Target): Int = when (target) {
     Target.ULTRA_HDR -> R.string.detail_compat_ultra_hdr
     Target.ULTRA_HDR_MOTION -> R.string.detail_compat_ultra_hdr_motion
     Target.VIVO_PAIR -> R.string.detail_compat_vivo_pair
+    Target.VIVO_PAIR_ULTRA_HDR -> R.string.detail_compat_vivo_pair_ultra_hdr
 }
 
 /** 当前方向下不能转的原因（给人看的，不是内部状态名）。 */
 @Composable
-private fun whyNot(report: AssetReport, direction: Direction): String {
+private fun whyNot(report: AssetReport, direction: Direction, forwardTarget: ForwardTarget): String {
     val skip = report.skip
     if (skip != null && skip != SkipReason.ALREADY_STANDARD) return skip.text
     val flavor = report.flavor
@@ -587,6 +591,9 @@ private fun whyNot(report: AssetReport, direction: Direction): String {
 
         direction == Direction.VIVO_TO_STANDARD && flavor.isStandard ->
             stringResource(R.string.detail_why_already_standard)
+
+        direction == Direction.VIVO_TO_STANDARD && forwardTarget != ForwardTarget.AUTO && flavor.isVivo ->
+            stringResource(R.string.detail_why_target_not_applicable)
 
         direction == Direction.VIVO_TO_STANDARD && flavor.isVivo && flavor.hasMotion && report.video == null ->
             stringResource(R.string.detail_why_no_video)

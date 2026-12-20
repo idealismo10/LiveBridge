@@ -4,6 +4,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.content.ClipData
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
@@ -83,8 +84,8 @@ class MediaOutput(context: Context) {
             .setDataAndType(Uri.parse(output.uri), output.mime)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
 
-    /** 把转换结果交给系统分享菜单；JPG+MP4 双文件走 ACTION_SEND_MULTIPLE。 */
-    fun shareIntent(outputs: List<OutputRef>): Intent {
+    /** 分享用的 ACTION_SEND / ACTION_SEND_MULTIPLE（不含系统选择器）。 */
+    fun sendIntent(outputs: List<OutputRef>): Intent {
         require(outputs.isNotEmpty()) { "shareIntent: outputs is empty" }
         val uris = outputs.map { Uri.parse(it.uri) }
         val send = if (uris.size == 1) {
@@ -104,11 +105,41 @@ class MediaOutput(context: Context) {
                 }
             }
         }
+        return send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+
+    /** 把转换结果交给系统分享菜单；JPG+MP4 双文件走 ACTION_SEND_MULTIPLE。 */
+    fun shareIntent(outputs: List<OutputRef>): Intent {
         return Intent.createChooser(
-            send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
+            sendIntent(outputs),
             appContext.getString(com.livebridge.hdr.R.string.share_choose_title),
         )
     }
+
+    /**
+     * 悬浮小窗里的应用内分享面板：列出能接收这些文件的 App。
+     * 系统分享面板是独立 Activity，会被始终置顶的悬浮小窗盖住；应用内面板画在自己的窗口里就不会。
+     */
+    fun shareTargets(outputs: List<OutputRef>): List<ShareTarget> {
+        if (outputs.isEmpty()) return emptyList()
+        val pm = appContext.packageManager
+        val send = sendIntent(outputs)
+        val resolved = runCatching {
+            pm.queryIntentActivities(send, PackageManager.MATCH_DEFAULT_ONLY)
+        }.getOrDefault(emptyList())
+        return resolved.mapNotNull { ri ->
+            val pkg = ri.activityInfo?.packageName ?: return@mapNotNull null
+            if (pkg == appContext.packageName) return@mapNotNull null
+            val label = runCatching { ri.loadLabel(pm).toString() }.getOrDefault(pkg)
+            ShareTarget(pkg, ri.activityInfo.name, label)
+        }.distinctBy { it.packageName }.sortedBy { it.label }
+    }
+
+    /** 直接启动用户选中的目标 App（应用内分享面板用）。 */
+    fun shareToTarget(outputs: List<OutputRef>, target: ShareTarget): Intent =
+        sendIntent(outputs).apply {
+            setClassName(target.packageName, target.activityName)
+        }
 
     companion object {
         fun mimeOf(name: String): String = when (name.substringAfterLast('.', "").lowercase()) {
@@ -122,3 +153,10 @@ class MediaOutput(context: Context) {
         }
     }
 }
+
+/** 应用内分享面板里的一个目标 App。 */
+data class ShareTarget(
+    val packageName: String,
+    val activityName: String,
+    val label: String,
+)

@@ -1,14 +1,21 @@
 package com.livebridge.hdr
 
+import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
 import android.graphics.Bitmap
+import android.os.Build
+import android.widget.Toast
 import androidx.annotation.StringRes
 import com.livebridge.core.AssetReport
 import com.livebridge.core.Flavor
 import com.livebridge.core.ScanItem
+import com.livebridge.core.Target
 import com.livebridge.hdr.convert.ConvertManager
 import com.livebridge.hdr.data.AppSettings
 import com.livebridge.hdr.data.Direction
+import com.livebridge.hdr.data.ForwardTarget
 import com.livebridge.hdr.data.GalleryAccess
 import com.livebridge.hdr.data.GalleryItem
 import com.livebridge.hdr.data.HistoryEntry
@@ -18,6 +25,8 @@ import com.livebridge.hdr.data.ScanRepository
 import com.livebridge.hdr.platform.AndroidPixelDecoder
 import com.livebridge.hdr.platform.HdrPreviewLoader
 import com.livebridge.hdr.platform.MediaOutput
+import com.livebridge.hdr.platform.ShareDebug
+import com.livebridge.hdr.platform.ShareTarget
 import com.livebridge.hdr.platform.SimulatedHdr
 import com.livebridge.hdr.platform.ThumbnailLoader
 import kotlinx.coroutines.CoroutineScope
@@ -64,6 +73,13 @@ data class DetailState(
     val scanItem: ScanItem? get() = item?.item
 }
 
+/** 悬浮小窗里应用内分享面板的状态。 */
+data class SharePanelState(
+    val outputs: List<OutputRef>,
+    val targets: List<ShareTarget> = emptyList(),
+    val loading: Boolean = false,
+)
+
 /**
  * 进程内唯一的界面状态持有者。IO 全部切到 [Dispatchers.IO]，
  * 对外只暴露不可变数据类 + [StateFlow]。转换不在这里跑，交给 [ConvertManager]。
@@ -102,6 +118,10 @@ class MainViewModel {
     /** 本次从系统分享菜单导入的 JPG；相册里「分享」筛选显示它们。 */
     private val _sharedKeys = MutableStateFlow<Set<String>>(emptySet())
     val sharedKeys: StateFlow<Set<String>> = _sharedKeys.asStateFlow()
+
+    /** 应用内分享面板（悬浮小窗模式）；null 表示不显示。 */
+    private val _sharePanel = MutableStateFlow<SharePanelState?>(null)
+    val sharePanel: StateFlow<SharePanelState?> = _sharePanel.asStateFlow()
 
     private val scanDoneCallbacks = ArrayList<(List<GalleryItem>) -> Unit>()
     private var lastScanAccess: GalleryAccess? = null
@@ -193,6 +213,13 @@ class MainViewModel {
         if (_filter.value == GalleryFilter.HDR && direction == Direction.STANDARD_TO_VIVO) {
             _filter.value = GalleryFilter.ALL
         }
+    }
+
+    /** 切换 vivo → 公版 的细分目标；选中状态清掉，免得按旧目标选的照片被转错。 */
+    fun setForwardTarget(target: ForwardTarget) {
+        if (settings.value.forwardTarget == target) return
+        updateSettings { it.copy(forwardTarget = target) }
+        clearSelection()
     }
 
     fun toggleSelection(key: String) {
@@ -291,7 +318,101 @@ class MainViewModel {
 
     fun shareOutputs(outputs: List<OutputRef>, host: Context) {
         if (outputs.isEmpty()) return
-        runCatching { host.startActivity(mediaOutput.shareIntent(outputs)) }
+        val activity = host.findActivityOrNull()
+        val chooser = mediaOutput.shareIntent(outputs)
+        ShareDebug.write(
+            appContext,
+            "shareOutputs host=${host.javaClass.name} activity=${activity?.javaClass?.name} " +
+                "sdk=${Build.VERSION.SDK_INT} multiWindow=${activity?.isInMultiWindowMode} " +
+                "focusBefore=${activity?.hasWindowFocus()} outputs=${outputs.map { it.name }}",
+        )
+        if (activity != null && activity.isInMultiWindowMode) {
+            // 悬浮小窗 / 分屏：换成「新任务」方式启动系统分享面板。
+            // OriginOS 的「小窗分享」会把新任务形式的系统分享以小窗展开；如果它没有显示到
+            // 前台（本窗口一直保有焦点），1 秒后自动退回应用内分享面板，避免点了没反应。
+            if (!launchChooserAsNewTask(activity, chooser)) {
+                openSharePanel(outputs)
+                return
+            }
+            activity.window?.decorView?.postDelayed({
+                if (activity.isFinishing || activity.isDestroyed) return@postDelayed
+                val focused = activity.hasWindowFocus()
+                ShareDebug.write(
+                    appContext,
+                    "after 1000ms focus=$focused -> " + if (focused) "fallback in-app panel" else "system chooser on top",
+                )
+                if (focused && _sharePanel.value == null) openSharePanel(outputs)
+            }, 1000L)
+            return
+        }
+        runCatching { host.startActivity(chooser) }
+            .onFailure {
+                ShareDebug.write(appContext, "fullscreen chooser failed: $it")
+                openSharePanel(outputs)
+            }
+    }
+
+    /** 用新任务启动系统分享选择器；返回是否成功发出启动请求。 */
+    private fun launchChooserAsNewTask(activity: Activity, chooser: Intent): Boolean {
+        val launch = Intent(chooser).addFlags(
+            Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK,
+        )
+        val ok = runCatching { appContext.startActivity(launch) }
+            .onFailure { ShareDebug.write(appContext, "new-task chooser failed: $it") }
+            .isSuccess
+        ShareDebug.write(
+            appContext,
+            "launchChooserAsNewTask ok=$ok multiWindow=${activity.isInMultiWindowMode}",
+        )
+        return ok
+    }
+
+    private fun openSharePanel(outputs: List<OutputRef>) {
+        _sharePanel.value = SharePanelState(outputs = outputs, loading = true)
+        scope.launch {
+            val targets = withContext(Dispatchers.IO) {
+                runCatching { mediaOutput.shareTargets(outputs) }.getOrDefault(emptyList())
+            }
+            _sharePanel.update { current ->
+                if (current != null && current.outputs == outputs) {
+                    current.copy(targets = targets, loading = false)
+                } else {
+                    current
+                }
+            }
+        }
+    }
+
+    fun dismissSharePanel() {
+        _sharePanel.value = null
+    }
+
+    fun shareToTarget(target: ShareTarget, host: Context) {
+        val panel = _sharePanel.value ?: return
+        val ok = runCatching { host.startActivity(mediaOutput.shareToTarget(panel.outputs, target)) }.isSuccess
+        if (ok) {
+            Toast.makeText(
+                appContext,
+                appContext.getString(R.string.share_target_opened, target.label),
+                Toast.LENGTH_SHORT,
+            ).show()
+        }
+        _sharePanel.value = null
+    }
+
+    /** 应用内面板里的「系统分享面板」：用户主动要求时再试一次。 */
+    fun shareWithSystemChooser(host: Context) {
+        val panel = _sharePanel.value ?: return
+        val activity = host.findActivityOrNull()
+        val chooser = mediaOutput.shareIntent(panel.outputs)
+        runCatching {
+            if (activity != null && activity.isInMultiWindowMode) {
+                launchChooserAsNewTask(activity, chooser)
+            } else {
+                host.startActivity(chooser)
+            }
+        }
+        _sharePanel.value = null
     }
 
     fun deleteHistory(entry: HistoryEntry, onFinished: (Boolean) -> Unit) {
@@ -317,3 +438,12 @@ class MainViewModel {
 
 /** 供 UI 判定的形态文案（core 已带中文 label，这里只做 null 安全）。 */
 fun Flavor.displayLabel(): String = label
+
+private fun Context.findActivityOrNull(): Activity? {
+    var current: Context? = this
+    while (current != null) {
+        if (current is Activity) return current
+        current = (current as? ContextWrapper)?.baseContext
+    }
+    return null
+}

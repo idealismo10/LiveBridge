@@ -9,6 +9,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.livebridge.hdr.data.ShareInbox
+import com.livebridge.hdr.platform.ShareDebug
 import com.livebridge.hdr.ui.nav.AppNavHost
 import com.livebridge.hdr.ui.theme.LiveBridgeTheme
 
@@ -29,6 +30,11 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         submitShare(intent)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        ShareDebug.write(this, "MainActivity onWindowFocusChanged=$hasFocus")
     }
 
     private fun submitShare(intent: Intent?) {

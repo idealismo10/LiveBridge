@@ -33,7 +33,7 @@ APP5–APP11 里**没有高光数据**（熵接近 0），HDR 只能靠蒙版 + 
     (3, 1, 1, 蒙版 JPEG 字节数)       只有带蒙版时才有
 "streamcount" + u16 条数
 "vivo" + JSON 文本 + u32 BE JSON 字节数
-"cameralbum!" + u16 0 + u32 BE L + …
+"cameralbum!" + u32 BE L + …
     实况：L=47，后面是 28 字符 ID（ASCII）+ FF FF FF FF + 11 字节固定尾
            1b 2a 39 48 57 66 75 84 93 a2 b3
     非实况：L=31，后面是 8+8 个 0x00 + FF FF FF FF + 同一个 11 字节尾
