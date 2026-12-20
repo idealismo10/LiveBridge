@@ -29,6 +29,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -64,6 +65,8 @@ import com.livebridge.hdr.MainViewModel
 import com.livebridge.hdr.R
 import com.livebridge.hdr.data.AppSettings
 import com.livebridge.hdr.data.ImportStore
+import com.livebridge.hdr.data.ReleaseInfo
+import com.livebridge.hdr.data.UpdateChecker
 import com.livebridge.hdr.platform.CrashLogger
 import com.livebridge.hdr.platform.ExitKind
 import com.livebridge.hdr.platform.ExitRecord
@@ -326,6 +329,14 @@ fun SettingsScreen(viewModel: MainViewModel) {
                     checked = advanced,
                     onChange = { advanced = it },
                 )
+                LinkRow(
+                    stringResource(R.string.settings_advanced_guide_github),
+                    stringResource(R.string.settings_advanced_guide_github_url),
+                )
+                LinkRow(
+                    stringResource(R.string.settings_advanced_guide_gitee),
+                    stringResource(R.string.settings_advanced_guide_gitee_url),
+                )
                 if (!advanced) {
                     Text(
                         stringResource(R.string.settings_advanced_desc),
@@ -387,7 +398,12 @@ fun SettingsScreen(viewModel: MainViewModel) {
             }
         }
 
-        item { AboutCard() }
+        item {
+            AboutCard(
+                offlineMode = settings.offlineMode,
+                onOfflineModeChange = { on -> viewModel.updateSettings { it.copy(offlineMode = on) } },
+            )
+        }
     }
 
     if (confirmClear) {
@@ -625,11 +641,17 @@ private fun OutputDirPicker(current: String, choices: List<String>, onPick: (Str
 }
 
 @Composable
-private fun AboutCard() {
+private fun AboutCard(offlineMode: Boolean, onOfflineModeChange: (Boolean) -> Unit) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val version = remember(context) {
         runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull()
     }
+    var checking by remember { mutableStateOf(false) }
+    var available by remember { mutableStateOf<ReleaseInfo?>(null) }
+    var upToDate by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+
     SettingsSection(stringResource(R.string.settings_about), R.drawable.ic_info) {
         Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleSmall)
         Spacer(Modifier.height(4.dp))
@@ -644,13 +666,183 @@ private fun AboutCard() {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        Spacer(Modifier.height(8.dp))
+        SwitchRow(
+            label = stringResource(R.string.settings_offline_mode),
+            checked = offlineMode,
+            onChange = onOfflineModeChange,
+        )
+        Text(
+            stringResource(R.string.settings_offline_mode_desc),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(4.dp))
+        UpdateRow(
+            offlineMode = offlineMode,
+            checking = checking,
+            onClick = {
+                if (!offlineMode && !checking) {
+                    checking = true
+                    scope.launch {
+                        val current = version ?: "0"
+                        val result = UpdateChecker.latest()
+                        checking = false
+                        result.onSuccess { release ->
+                            if (UpdateChecker.isNewer(release, current)) {
+                                available = release
+                            } else {
+                                upToDate = true
+                            }
+                        }.onFailure {
+                            failed = true
+                        }
+                    }
+                }
+            },
+        )
         Spacer(Modifier.height(4.dp))
         LinkRow(stringResource(R.string.settings_about_github), stringResource(R.string.settings_about_github_url))
         LinkRow(stringResource(R.string.settings_about_gitee), stringResource(R.string.settings_about_gitee_url))
     }
+
+    available?.let { release ->
+        AlertDialog(
+            onDismissRequest = { available = null },
+            title = { Text(stringResource(R.string.settings_update_available_title, release.version)) },
+            text = {
+                Column(
+                    Modifier
+                        .heightIn(max = 320.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    Text(
+                        stringResource(
+                            R.string.settings_update_available_desc,
+                            version ?: "-",
+                            release.version,
+                        ),
+                    )
+                    if (release.notes.isNotBlank()) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(release.notes.trim(), style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val url = release.downloadTarget
+                        available = null
+                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                            .onFailure {
+                                Toast.makeText(context, R.string.settings_open_failed, Toast.LENGTH_SHORT).show()
+                            }
+                    },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text(stringResource(R.string.settings_update_download))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { available = null },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text(stringResource(R.string.settings_update_later))
+                }
+            },
+        )
+    }
+
+    if (upToDate) {
+        AlertDialog(
+            onDismissRequest = { upToDate = false },
+            title = { Text(stringResource(R.string.settings_update_latest_title)) },
+            text = { Text(stringResource(R.string.settings_update_latest_desc, version ?: "-")) },
+            confirmButton = {
+                TextButton(
+                    onClick = { upToDate = false },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text(stringResource(R.string.dialog_ok))
+                }
+            },
+        )
+    }
+
+    if (failed) {
+        AlertDialog(
+            onDismissRequest = { failed = false },
+            title = { Text(stringResource(R.string.settings_update_failed_title)) },
+            text = { Text(stringResource(R.string.settings_update_failed_desc)) },
+            confirmButton = {
+                TextButton(
+                    onClick = { failed = false },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text(stringResource(R.string.dialog_ok))
+                }
+            },
+        )
+    }
 }
 
-/** 关于里的外部链接：点一下交给系统浏览器打开（App 本身不联网）。 */
+/** “检查更新”入口：完全离线模式下禁用，检查中显示进度。 */
+@Composable
+private fun UpdateRow(offlineMode: Boolean, checking: Boolean, onClick: () -> Unit) {
+    val enabled = !offlineMode && !checking
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (checking) {
+            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+        } else {
+            Icon(
+                painterResource(R.drawable.ic_refresh),
+                contentDescription = null,
+                tint = if (enabled) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                stringResource(R.string.settings_check_update),
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (enabled || checking) {
+                    MaterialTheme.colorScheme.onSurface
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            )
+            Text(
+                stringResource(
+                    when {
+                        checking -> R.string.settings_checking_update
+                        offlineMode -> R.string.settings_check_update_offline
+                        else -> R.string.settings_check_update_subtitle
+                    },
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/** 关于里的外部链接：点一下交给系统浏览器打开。 */
 @Composable
 private fun LinkRow(label: String, url: String) {
     val context = LocalContext.current

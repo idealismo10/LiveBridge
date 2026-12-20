@@ -8,6 +8,10 @@
 > 2026-12-20：2.0 完成系统照片选择器免权限导入、上架材料和「公版 Ultra HDR 实况转 vivo 双文件保留 HDR」修复，
 > 版本号 2.0（versionCode 9），真机验证通过（用户确认 HDR 效果保留）；
 > 一镜到底（SharedViewKit）以及局域网互传及续传校验经用户决定延后到下一版本。
+> 2026-12-20 晚：修复新固件相机原片（尾块 `version=2200`）被误判为相册编辑副本；扫描缓存换名 v2。
+> 2026-12-20 晚：2.0.1 完成相册排序、设置 → 高级 的「高级功能说明」链接、关于页重写、
+> 基于 Gitee 发行版的「检查更新」和「完全离线模式」，并修复 `version=2200` 误判和
+> HDR 判定阈值不生效；版本号 2.0.1（versionCode 10），同意版本 2 → 3，真机验证通过。
 > 一句话：把 vivo 老机型的实况照片和 XDR 照片转成国际标准格式（Motion Photo / Ultra HDR），让别的手机也能看。
 
 ## 1. 项目在哪
@@ -15,15 +19,17 @@
 | 路径 | 内容 |
 |---|---|
 | `/root/workspace/LiveBridge/` | 工程（AGP 9.5.3 / Gradle 9.9.4 / Kotlin 2.5.0 / Compose BOM 2026.12.00 / material3 1.5.0 / compileSdk 37.2 / minSdk 29 / targetSdk 36） |
-| `core/` | 纯 Kotlin 核心库：解析、转换、校验、增益图合成（20 个 JUnit 测试全过） |
+| `core/` | 纯 Kotlin 核心库：解析、转换、校验、增益图合成、版本比较（24 个 JUnit 测试全过） |
 | `app/` | Android 界面（Compose + M3 Expressive）+ 平台适配器 |
 | `docs/FINDINGS.md` | 实测字节级结构（vivo 尾块、标准格式参考、配对规则）——**先读这个** |
 | `docs/HDR_CALIBRATION.md` | HDR 标定：`G = 1 + maxGain × 蒙版值`，阈值 `maxGain > 0` |
 | `docs/UI_NOTES.md` | v0.1 界面重写的需求和完成情况 |
-| `docs/NEXT_VERSION.md` | **版本计划**：1.0 / 1.1 / 2.0 已实现范围、延后版本的候选功能难度评估 |
-| `docs/PRIVACY.md`、`docs/TERMS.md` | 隐私政策和用户协议（App 内全文在 `res/values/strings_legal.xml`，三处同步；1.1 联系邮箱已填） |
+| `docs/NEXT_VERSION.md` | **版本计划**：1.0 / 1.1 / 2.0 / 2.0.1 已实现范围、延后版本的候选功能难度评估 |
+| `docs/PRIVACY.md`、`docs/TERMS.md` | 隐私政策和用户协议（App 内全文在 `res/values/strings_legal.xml`，三处同步；2.0.1 起说明检查更新和完全离线模式） |
+| `docs/ADVANCED.md` | **高级功能说明**：HDR 标定参数、实验开关、校验级别和排错（App 设置 → 高级 里有 GitHub / Gitee 链接） |
 | `docs/RELEASE_2.0.md` | 2.0 功能范围、构建与真机验证结果、已知限制 |
-| `docs/STORE_LISTING.md`、`docs/THIRD_PARTY.md` | 2.0 应用商店上架材料、第三方组件许可 |
+| `docs/RELEASE_2.0.1.md` | 2.0.1 功能范围、构建与真机验证结果、已知限制 |
+| `docs/STORE_LISTING.md`、`docs/THIRD_PARTY.md` | 2.0.1 应用商店上架材料、第三方组件许可 |
 | `tools/g.sh` | **唯一构建入口**（文件锁串行，手机内存只够一个 Gradle） |
 | `tools/wrap-buildtools.sh` | 给 x86_64 的 aapt2/zipalign 套 qemu（手机是 arm64） |
 | `env.sh` | JAVA_HOME / ANDROID_HOME / Gradle 路径 |
@@ -37,7 +43,7 @@
 
 ```bash
 cd /root/workspace/LiveBridge
-tools/g.sh :core:test              # 20 个测试，约 15 秒
+tools/g.sh :core:test              # 24 个测试，约 15 秒
 tools/g.sh :app:assembleDebug      # 出 APK，约 20–60 秒
 tools/g.sh :app:assembleRelease    # 正式签名 + R8，输出 app/build/outputs/apk/release/app-release.apk
 tools/g.sh :app:assembleCapture    # 采集 Baseline Profile 用（正式签名、不混淆、不可调试）
@@ -182,6 +188,56 @@ vivo XDR 只单向（vivo → 标准），不生成 vivo XDR；公版 Ultra HDR 
    ```
 6. 重新 `tools/g.sh :app:assembleRelease`，安装后用 `dumpsys package dexopt` 确认
    `arm64: [status=speed-profile] [reason=install]`。
+
+### 2.0.1（2026-12-20，排序 + 检查更新 + 离线模式 + 高级说明）
+
+- `versionCode = 10`、`versionName = "2.0.1"`；release 正式签名 + R8 构建通过，覆盖安装 2.0
+  （同签名）成功；`v2.0.1` 标签打在最终提交上。2.0.1 没有新增第三方 SDK / 依赖。
+  - 版本号约定：以后每次更新至少递增 0.01（或 0.001）来体现更新，并同步 `versionCode`；
+    当前采用三段式版本号（如 2.0.1、2.0.2）。
+- **相册排序**：`data/GallerySort.kt` + `AppSettings.sort` + 相册页 `SortRow`。6 种排序：
+  时间晚到早（默认）、时间早到晚、名称 A→Z / Z→A、大小大→小 / 小→大；选择持久化。
+  时间优先解析文件名中的相机时间戳，取不到用文件修改时间。
+- **高级功能说明**：新增 `docs/ADVANCED.md`；设置 → 高级 的卡片里新增 GitHub / Gitee
+  两个 `LinkRow` 指到该文件（App 自己不加载网页，交给系统浏览器）。
+- **关于页**：`settings_about_desc` 按 README 重写；关于卡片内新增「完全离线模式」开关
+  和「检查更新」入口，保留 GitHub / Gitee 仓库链接。
+- **检查更新**：`data/UpdateChecker.kt` 用系统 `HttpURLConnection` + `org.json` 访问
+  `https://gitee.com/api/v5/repos/idealismo10/LiveBridge/releases/latest`，读取 `tag_name`、
+  `name`、`body` 和 `assets[].browser_download_url`（优先 `.apk`）；`core/VersionCompare.kt`
+  按段比较版本号（支持 `v2.0.1`）。About 卡片内维护检查中 / 有新版 / 已是最新 / 失败弹窗。
+  Manifest 新增 `INTERNET`；只有用户主动点击时才联网，请求不带照片或账号信息。
+  「有新版」弹窗的「去下载」优先打开发行版 APK 资源，没有则打开
+  `https://gitee.com/idealismo10/LiveBridge/releases/tag/<tag>`。
+- **完全离线模式**：`AppSettings.offlineMode` 持久化，默认关闭；开启后关于页的检查更新
+  行禁用并显示「已开启完全离线模式，不访问网络」，代码不会发起网络请求。
+- **修复：`version=2200` 新固件原片误判**（上一轮已做，含在 2.0.1）：
+  `Probe.EDIT_KEYS` 按相册编辑字段判断（`editSource`、`editedSourceInfo`、`close.livephoto`、
+  `photo/livephoto.original/base.*`），不再看 `version`；标准格式先判 `ALREADY_STANDARD`。
+  `ScanCache` 文件名改为 `scan_cache_v2.json`，升级后强制重扫（清理旧 `scan_cache.json`）。
+- **修复：HDR 判定阈值不生效**：`HdrParams` 新增 `minMaxGain` 构造参数，`AppSettings.toHdrParams`
+  传入设置里的阈值；`HdrModel.hasVisibleHdr` 要求 `maxGain > 0 && maxGain >= minMaxGain`；
+  `AppSettings.hasHdr` 与 `HdrPreviewLoader.simulate` 同步。影响界面「可转」、详情 HDR 预览和转换。
+- **合规**：`docs/PRIVACY.md`、`docs/TERMS.md`、`res/values/strings_legal.xml` 更新到 2.0.1：
+  新增 INTERNET 权限与检查更新说明、Gitee 第三方服务说明、完全离线模式；`ConsentState.CURRENT_VERSION`
+  2 → 3，升级后重新同意。法务文本写明 2.0 的「不联网」是历史事实，2.0.1 起只在主动检查更新时联网。
+- **测试**：core 24 个测试全过（新增版本号比较、`version=2200` 原片/编辑副本区分、
+  `HdrParams.minMaxGain` 阈值、真实原片 `IMG_20261220_185839.jpg/.mp4` 探测+转换回归）。
+- **真机验证**（vivo X100s Pro / Android 17）：
+  - 覆盖安装 2.0.1，`dumpsys package` 显示 `versionName=2.0.1`、`versionCode=10`；
+    首次打开弹出新版同意页（摘要含「仅主动检查更新时访问 Gitee，可开启完全离线模式」），
+    同意后进入相册；完整扫描 1309 张 / 当前方向可转 659 张。
+  - 相册默认「时间：晚到早」顶部是 `IMG_20261220_185839.jpg`（实况 · HDR · vivo，不再显示编辑副本）；
+    下拉 6 个排序选项可见，切到「时间：早到晚」后最旧照片在前，再切回默认。
+  - 设置 → 高级 显示 GitHub / Gitee 的「高级功能说明」链接；点 Gitee 能拉起浏览器选择。
+  - 设置 → 关于显示版本 2.0.1 和新介绍；点「检查更新」成功访问 Gitee，返回
+    「已是最新版本 / 当前版本 2.0.1 已是最新。」（Gitee 最新发行版当时为 v2.0）。
+  - 打开「完全离线模式」后检查更新行禁用并显示离线提示；关闭后恢复。
+  - 更早用真实原片做过的 core 探测+完整转换回归通过：识别为 vivo 实况 + XDR、可转 Ultra HDR 实况。
+- **未验证**：Gitee 尚无 v2.0.1 发行版，所以「发现新版本」弹窗和下载跳转路径尚未真机验证
+  （2.0.1 上传到 Gitee Releases 后可用 2.0 验证）；名称/大小四种排序未逐项截图验证；
+  断网/超时的检查更新失败弹窗未真机验证；全新安装首启同意未重装验证。
+  详见 `docs/RELEASE_2.0.1.md`。
 
 ### 2.0（2026-12-20，系统照片选择器 + 上架材料）
 

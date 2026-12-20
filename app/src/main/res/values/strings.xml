@@ -27,6 +27,13 @@
     <string name="filter_convertible">可转</string>
     <string name="filter_live">实况</string>
     <string name="filter_hdr">HDR</string>
+    <string name="gallery_sort">排序</string>
+    <string name="sort_time_desc">时间：晚到早</string>
+    <string name="sort_time_asc">时间：早到晚</string>
+    <string name="sort_name_asc">名称：A → Z</string>
+    <string name="sort_name_desc">名称：Z → A</string>
+    <string name="sort_size_desc">大小：大 → 小</string>
+    <string name="sort_size_asc">大小：小 → 大</string>
     <string name="badge_live">实况</string>
     <string name="badge_hdr">HDR</string>
     <string name="action_select_all">全选</string>
@@ -95,7 +102,11 @@
     <!-- 设置：高级 -->
     <string name="settings_section_advanced">高级</string>
     <string name="settings_advanced_toggle">显示 HDR 标定参数和实验开关</string>
-    <string name="settings_advanced_desc">一般不用改。改了会影响 HDR 提亮的幅度和校验强度。</string>
+    <string name="settings_advanced_desc">一般不用改。改了会影响 HDR 提亮的幅度和校验强度；调整前先看高级功能说明。</string>
+    <string name="settings_advanced_guide_github">高级功能说明（GitHub）</string>
+    <string name="settings_advanced_guide_gitee">高级功能说明（Gitee）</string>
+    <string name="settings_advanced_guide_github_url">https://github.com/idealismo10/LiveBridge/blob/main/docs/ADVANCED.md</string>
+    <string name="settings_advanced_guide_gitee_url">https://gitee.com/idealismo10/LiveBridge/blob/main/docs/ADVANCED.md</string>
 
     <!-- 详情页 -->
     <string name="detail_title">照片详情</string>
@@ -184,6 +195,20 @@
     <string name="settings_keep_vendor_xmp">保留厂商 XMP（实验）</string>
     <string name="settings_output_dir">输出目录</string>
     <string name="settings_about">关于</string>
-    <string name="settings_about_desc">把 vivo X100s Pro 的实况 / XDR 照片转成国际标准格式：Motion Photo、Ultra HDR 以及两者组合。转换在本地完成。</string>
+    <string name="settings_about_desc">让 vivo 的实况照片和 HDR 照片，走出 vivo。\n实况照片（JPG + MP4）可在 vivo 双文件与 Motion Photo 之间互转；vivo XDR 可转为 Ultra HDR，公版 Ultra HDR 实况转回 vivo 双文件时保留 HDR。\n支持批量转换、后台转换、HDR 预览、系统照片选择器导入和转换记录。全部在本机处理，不修改原文件；仅在你主动点击“检查更新”时访问 Gitee。</string>
     <string name="settings_version">版本 %1$s</string>
+    <string name="settings_offline_mode">完全离线模式</string>
+    <string name="settings_offline_mode_desc">开启后不访问网络，也不能检查更新。</string>
+    <string name="settings_check_update">检查更新</string>
+    <string name="settings_check_update_subtitle">从 Gitee 发行版获取最新版本</string>
+    <string name="settings_check_update_offline">已开启完全离线模式，不访问网络</string>
+    <string name="settings_checking_update">正在检查更新…</string>
+    <string name="settings_update_available_title">发现新版本 %1$s</string>
+    <string name="settings_update_available_desc">当前版本 %1$s，最新版本 %2$s。</string>
+    <string name="settings_update_download">去下载</string>
+    <string name="settings_update_later">稍后</string>
+    <string name="settings_update_latest_title">已是最新版本</string>
+    <string name="settings_update_latest_desc">当前版本 %1$s 已是最新。</string>
+    <string name="settings_update_failed_title">检查更新失败</string>
+    <string name="settings_update_failed_desc">无法连接 Gitee，请检查网络后再试；也可以开启完全离线模式。</string>
 </resources>

@@ -70,8 +70,8 @@ ID 形如 `1753075747241b9afa6a00000000`：13 位毫秒时间戳 + 16 位十六�
 | `com.android.camera.livephoto` | 28 字符 ID，JPG 与 MP4 各一份 |
 | `com.vivo.xdr.maxGain` | float，0 表示不是 HDR |
 | `com.android.camera.hdr` | 不透明整数，不使用 |
-| `version` | 相机 2014 / 2104 等；2200 是相册编辑副本 |
-| `com.vivo.gallery.editSource` | 有此键 = 编辑副本，默认跳过 |
+| `version` | 相机 2014 / 2104 / 2200 等；**不能用来判断编辑副本**（2026-12 新固件的相机原片也写 2200） |
+| `com.vivo.gallery.editSource` | 有此键 = 编辑副本，默认跳过；另外 `editedSourceInfo`、`close.livephoto`、`photo.base/original.*`、`livephoto.original.*` 也是编辑标志 |
 | `com.vivo.gallery.photo.original.image.path` | 编辑副本的原图路径 |
 | `com.android.camera.imageTime` | 实测 42–44（毫秒），不是封面时间戳，不使用 |
 | `com.android.camera.takenmodel` / `project` | "vivo X100s Pro" / "PD2324" |
@@ -162,7 +162,10 @@ IFD0 三个标签：`0xB000` MPFVersion（`0100`）、`0xB001` NumberOfImages=2�
 
 - 1/2/3 优先于 4/5；私有尾只作附加信息。
 - `MotionPhoto=1` 不可单独信：必须验证目录项的 Length 与实际字节。
-- `version=2200` 或有 `editSource` → 编辑副本，跳过。
+- 尾部 JSON 有相册编辑标志（`editSource` / `editedSourceInfo` / `close.livephoto` /
+  `photo.original.*` / `photo.base.*` / `livephoto.original.*`）→ 编辑副本，跳过。
+  `version` 不参与判断；标准格式文件要先判 `ALREADY_STANDARD`（视频里的 vivo JSON 也可能带
+  `close.livephoto`）。
 
 ## 4. 转换规则
 

@@ -20,10 +20,24 @@ enum class Direction(val label: String) {
     STANDARD_TO_VIVO("公版 → vivo"),
 }
 
+/** 相册页的排序方式；记住上次选择。 */
+enum class GallerySort {
+    TIME_DESC,
+    TIME_ASC,
+    NAME_ASC,
+    NAME_DESC,
+    SIZE_DESC,
+    SIZE_ASC,
+}
+
 /** 用户可调的转换参数。HDR 强度部分对应 core 的 [HdrParams]。 */
 data class AppSettings(
     /** 转换方向 */
     val direction: Direction = Direction.VIVO_TO_STANDARD,
+    /** 相册排序 */
+    val sort: GallerySort = GallerySort.TIME_DESC,
+    /** 完全离线模式：开启后不访问网络，检查更新不可用 */
+    val offlineMode: Boolean = false,
     /** maxGain 低于此值的照片不算 HDR。标定结论：maxGain 是「额外增益」，>0 就有 HDR 效果 */
     val minMaxGain: Float = 0.05f,
     /** HDR 强度：maxGain 的整体缩放 */
@@ -51,6 +65,7 @@ data class AppSettings(
         gainScale = gainScale,
         maxLog2 = maxLog2,
         knee = knee,
+        minMaxGain = minMaxGain,
     )
 
     fun toConvertOptions(target: Target): ConvertOptions = ConvertOptions(
@@ -63,7 +78,10 @@ data class AppSettings(
     )
 
     /** 这张照片的 HDR 增益够不够写增益图（与 core 的判定阈值一致）。 */
-    fun hasHdr(item: ScanItem): Boolean = (item.maxGain ?: 0f) >= HdrParams().minMaxGain
+    fun hasHdr(item: ScanItem): Boolean {
+        val gain = item.maxGain ?: 0f
+        return gain > 0f && gain >= minMaxGain
+    }
 
     /** 当前方向下这张照片转成什么；转不了返回 null。 */
     fun targetFor(item: ScanItem): Target? = when (direction) {
@@ -106,6 +124,10 @@ class SettingsStore(context: Context) {
             direction = p.getString(KEY_DIRECTION, null)?.let { name ->
                 runCatching { Direction.valueOf(name) }.getOrNull()
             } ?: d.direction,
+            sort = p.getString(KEY_SORT, null)?.let { name ->
+                runCatching { GallerySort.valueOf(name) }.getOrNull()
+            } ?: d.sort,
+            offlineMode = p.getBoolean(KEY_OFFLINE_MODE, d.offlineMode),
             minMaxGain = p.getFloat(KEY_MIN_MAX_GAIN, d.minMaxGain),
             gainScale = p.getFloat(KEY_GAIN_SCALE, d.gainScale),
             maxLog2 = p.getFloat(KEY_MAX_LOG2, d.maxLog2),
@@ -125,6 +147,8 @@ class SettingsStore(context: Context) {
     private fun persist(s: AppSettings) {
         prefs().edit()
             .putString(KEY_DIRECTION, s.direction.name)
+            .putString(KEY_SORT, s.sort.name)
+            .putBoolean(KEY_OFFLINE_MODE, s.offlineMode)
             .putFloat(KEY_MIN_MAX_GAIN, s.minMaxGain)
             .putFloat(KEY_GAIN_SCALE, s.gainScale)
             .putFloat(KEY_MAX_LOG2, s.maxLog2)
@@ -142,6 +166,8 @@ class SettingsStore(context: Context) {
     private companion object {
         const val PREFS = "livebridge_settings"
         const val KEY_DIRECTION = "direction"
+        const val KEY_SORT = "gallery_sort"
+        const val KEY_OFFLINE_MODE = "offline_mode"
         const val KEY_MIN_MAX_GAIN = "min_max_gain"
         const val KEY_GAIN_SCALE = "gain_scale"
         const val KEY_MAX_LOG2 = "max_log2"

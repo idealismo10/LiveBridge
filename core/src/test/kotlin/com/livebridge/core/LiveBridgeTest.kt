@@ -1,6 +1,7 @@
 package com.livebridge.core
 
 import java.io.File
+import java.io.FileOutputStream
 import javax.imageio.ImageIO
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -70,6 +71,47 @@ class LiveBridgeTest {
     fun probeEditCopyIsSkipped() {
         val r = LiveBridge.probe(sample("vivo_edit_copy.jpg"))
         assertEquals(SkipReason.EDIT_COPY, r.skip)
+    }
+
+    @Test
+    fun probeCameraOriginalWithVersion2200IsNotEditCopy() {
+        val dir = java.nio.file.Files.createTempDirectory("lb-v2200").toFile()
+        try {
+            val jpg = File(dir, "IMG_20261220_185839.jpg")
+            sample("plain.jpg").copyTo(jpg)
+            appendVivoTail(
+                jpg,
+                """{"com.android.camera.livephoto":"1797764319399208363b00000000","version":2200,"com.vivo.xdr.maxGain":0.95027614}""",
+            )
+            val full = LiveBridge.probe(jpg, null)
+            assertEquals(Flavor.VIVO_LIVE_HDR, full.flavor)
+            assertEquals(2200, full.vivo?.version)
+            assertNull(full.vivo?.editSource)
+            assertNull(full.skip)
+            val quick = LiveBridge.scanItem(jpg, null)
+            assertEquals(Flavor.VIVO_LIVE_HDR, quick.flavor)
+            assertEquals(0.95027614f, quick.maxGain)
+            assertNull(quick.skip)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun probeGalleryEditWithVersion2200IsStillSkipped() {
+        val dir = java.nio.file.Files.createTempDirectory("lb-v2200-edit").toFile()
+        try {
+            val jpg = File(dir, "IMG_20260129_224047_edit_34621.jpg")
+            sample("plain.jpg").copyTo(jpg)
+            appendVivoTail(
+                jpg,
+                """{"com.vivo.gallery.close.livephoto":"17696976476222e48d3100000000","version":2200}""",
+            )
+            assertEquals(SkipReason.EDIT_COPY, LiveBridge.probe(jpg, null).skip)
+            assertEquals(SkipReason.EDIT_COPY, LiveBridge.scanItem(jpg, null).skip)
+        } finally {
+            dir.deleteRecursively()
+        }
     }
 
     @Test
@@ -246,6 +288,25 @@ class LiveBridgeTest {
         }
     }
 
+    @Test
+    fun hdrThresholdParamIsApplied() {
+        val item = scanItem(sample("vivo_live_mask.jpg"), sample("vivo_live_mask.mp4"))
+        val out = File(System.getProperty("java.io.tmpdir"), "lb-test-${System.nanoTime()}").apply { mkdirs() }
+        try {
+            val options = ConvertOptions(
+                target = Target.ULTRA_HDR_MOTION,
+                hdr = HdrParams(minMaxGain = 1.1f),
+                verify = VerifyLevel.FAST,
+            )
+            val r = LiveBridge.convert(item, out, options, imageIoDecoder())
+            assertFalse(r.ok)
+            assertEquals(SkipReason.NO_HDR, r.skip)
+            assertFalse(HdrModel.hasVisibleHdr(0f, HdrParams(minMaxGain = 0f)), "maxGain=0 永远不算 HDR")
+        } finally {
+            Io.deleteRecursively(out)
+        }
+    }
+
     // ---------- 反向：Motion Photo → vivo 双文件 ----------
 
     @Test
@@ -384,6 +445,23 @@ class LiveBridgeTest {
     }
 
     // ---------- helpers ----------
+
+    /** 在 JPEG 末尾追加 vivo 尾块（只写 JSON，最小的探测路径不需要 cameralbum）。 */
+    private fun appendVivoTail(jpg: File, json: String) {
+        val bytes = json.toByteArray(Charsets.UTF_8)
+        FileOutputStream(jpg, true).use { out ->
+            out.write("vivo".toByteArray(Charsets.US_ASCII))
+            out.write(bytes)
+            out.write(
+                byteArrayOf(
+                    (bytes.size ushr 24).toByte(),
+                    (bytes.size ushr 16).toByte(),
+                    (bytes.size ushr 8).toByte(),
+                    bytes.size.toByte(),
+                ),
+            )
+        }
+    }
 
     private fun scanItem(jpg: File, video: File?): ScanItem {
         val r = LiveBridge.probe(jpg, video)

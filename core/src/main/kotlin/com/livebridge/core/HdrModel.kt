@@ -42,10 +42,9 @@ data class HdrParams(
     val offsetHdr: Float = 0f,
     /** 增益图 XMP 的 hdrgm:HDRCapacityMin */
     val hdrCapacityMin: Float = 0f,
-) {
-    /** 低于该 maxGain 的照片不值得写增益图（峰值增益 < 1.05，肉眼不可见，只会白白增加体积） */
-    val minMaxGain: Float get() = 0.05f
-}
+    /** 低于该 maxGain 的照片不算 HDR（默认 0.05；maxGain 是额外增益，0 表示不是 HDR） */
+    val minMaxGain: Float = 0.05f,
+)
 
 object HdrModel {
 
@@ -107,7 +106,7 @@ object HdrModel {
         log2(peakGain(maxGain, p)).coerceIn(0f, p.maxLog2)
 
     /** 这张照片值不值得写增益图。 */
-    fun hasVisibleHdr(maxGain: Float, p: HdrParams): Boolean = maxGain >= p.minMaxGain
+    fun hasVisibleHdr(maxGain: Float, p: HdrParams): Boolean = maxGain > 0f && maxGain >= p.minMaxGain
 
     /**
      * 增益图 XMP 的推荐参数。

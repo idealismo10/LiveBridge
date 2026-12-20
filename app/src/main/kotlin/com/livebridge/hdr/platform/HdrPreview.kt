@@ -88,7 +88,7 @@ object HdrPreviewLoader {
             }
 
             val maxGain = report.vivo?.maxGain ?: return@runCatching null
-            if (maxGain <= minMaxGain) return@runCatching null
+            if (maxGain <= 0f || maxGain < minMaxGain) return@runCatching null
             val maskFile = VivoMask.extract(file, report, File(context.cacheDir, "preview"))
             val mask = maskFile?.let { AndroidPixelDecoder.decodeBitmap(it, baseBitmap.width, baseBitmap.height) }
                 ?.toRaster()

@@ -98,11 +98,32 @@ internal object Probe {
         }
     }
 
+    /**
+     * 相册编辑副本的尾块标记。
+     *
+     * 不能用 `version == 2200` 判断：2026 年底的相机原片（X100s Pro 新固件）也写 2200。
+     * 相册编辑会留下 gallery 专用字段；相机原片里可能也有 gallery 字段（如 livephoto.edit.params、
+     * livephoto.type、cloudgallery.modifyMd5Time），但这些不是编辑标志。
+     */
+    private val EDIT_KEYS = listOf(
+        "com.vivo.gallery.editSource",
+        "com.vivo.gallery.editedSourceInfo",
+        "com.vivo.gallery.close.livephoto",
+        "com.vivo.gallery.photo.original.image.path",
+        "com.vivo.gallery.photo.original.video.path",
+        "com.vivo.gallery.photo.base.image.path",
+        "com.vivo.gallery.photo.base.video.path",
+        "com.vivo.gallery.livephoto.original.image.path",
+        "com.vivo.gallery.livephoto.original.video.path",
+    )
+
+    private fun isGalleryEdit(json: Map<String, String>): Boolean =
+        EDIT_KEYS.any { !json[it].isNullOrEmpty() }
+
     private fun skipFor(
         flavor: Flavor,
         layoutOk: Boolean,
-        version: Int?,
-        editSource: String?,
+        editCopy: Boolean,
         video: File?,
         videoInfo: Mp4Info?,
         liveId: String?,
@@ -110,8 +131,10 @@ internal object Probe {
         val vid = videoInfo?.livePhotoId
         return when {
             !layoutOk -> SkipReason.CORRUPT
-            version == 2200 || !editSource.isNullOrEmpty() -> SkipReason.EDIT_COPY
+            // 标准格式文件尾部是视频，VivoTail 可能读到视频里的 vivo JSON（例如正常实况视频也带
+            // close.livephoto）；这类文件已经是目标格式，不应按编辑副本跳过。
             flavor.isStandard -> SkipReason.ALREADY_STANDARD
+            editCopy -> SkipReason.EDIT_COPY
             video != null && liveId != null && vid != null && vid != liveId -> SkipReason.ID_MISMATCH
             video != null && videoInfo != null && !videoInfo.ok -> SkipReason.VIDEO_UNREADABLE
             video != null && videoInfo != null && videoInfo.durationMs > MAX_VIDEO_MS -> SkipReason.VIDEO_TOO_LONG
@@ -175,6 +198,7 @@ internal object Probe {
             val maxGain = JsonLite.floatOf(json["com.vivo.xdr.maxGain"])
             val version = JsonLite.intOf(json["version"])
             val editSource = json["com.vivo.gallery.editSource"]
+            val editCopy = isGalleryEdit(json)
             val mp4 = video?.let { Mp4.parse(it) }
             videoInfo = mp4?.let {
                 VideoInfo(
@@ -198,7 +222,7 @@ internal object Probe {
                     cameralbumId = it.cameralbumId,
                 )
             }
-            skip = skipFor(flavor, layout.ok, version, editSource, video, mp4, liveId)
+            skip = skipFor(flavor, layout.ok, editCopy, video, mp4, liveId)
             if (!layout.ok) warnings.add("JPEG 结构异常：" + (layout.error ?: "未知"))
         } catch (t: Throwable) {
             warnings.add("解析失败：" + (t.message ?: t.javaClass.simpleName))
@@ -250,9 +274,10 @@ internal object Probe {
             val maxGain = JsonLite.floatOf(peek.json["com.vivo.xdr.maxGain"])
             val version = JsonLite.intOf(peek.json["version"])
             val editSource = peek.json["com.vivo.gallery.editSource"]
+            val editCopy = isGalleryEdit(peek.json)
             val mp4 = video?.let { Mp4.parse(it, withSampleTable = false) }
             val flavor = classify(xmp, mpf, loc, liveId, mp4?.livePhotoId, maxGain, peek.hasMask)
-            val skip = skipFor(flavor, layout.ok, version, editSource, video, mp4, liveId)
+            val skip = skipFor(flavor, layout.ok, editCopy, video, mp4, liveId)
             val sof = layout.sof
             return QuickProbe(
                 flavor, sof?.width ?: 0, sof?.height ?: 0, liveId, maxGain, peek.hasMask, skip,

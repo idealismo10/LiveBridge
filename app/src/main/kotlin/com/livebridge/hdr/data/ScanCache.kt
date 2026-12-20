@@ -122,12 +122,19 @@ class ScanCache(context: Context) {
     )
 
     companion object {
-        /** 扫描缓存文件名（cacheDir 下）。 */
-        private const val CACHE_FILE = "scan_cache.json"
+        /**
+         * 扫描缓存文件名（cacheDir 下）。
+         *
+         * 识别逻辑变化时换文件名，保证升级后旧判定不会被缓存继续沿用。
+         * v2：不再把 vivo 尾块 version=2200 当作相册编辑副本。
+         */
+        private const val CACHE_FILE = "scan_cache_v2.json"
+        private const val LEGACY_CACHE_FILE = "scan_cache.json"
 
         /** 删除扫描缓存文件（「清除记录和缓存」用）。 */
         fun clear(context: Context) {
             File(context.cacheDir, CACHE_FILE).delete()
+            File(context.cacheDir, LEGACY_CACHE_FILE).delete()
         }
 
         /**

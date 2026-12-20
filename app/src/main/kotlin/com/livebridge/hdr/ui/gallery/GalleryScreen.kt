@@ -39,6 +39,8 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -91,7 +93,9 @@ import com.livebridge.hdr.convert.QueueState
 import com.livebridge.hdr.data.Direction
 import com.livebridge.hdr.data.GalleryAccess
 import com.livebridge.hdr.data.GalleryItem
+import com.livebridge.hdr.data.GallerySort
 import com.livebridge.hdr.data.MediaImporter
+import com.livebridge.hdr.data.sorted
 import com.livebridge.hdr.platform.ThumbnailLoader
 import com.livebridge.hdr.ui.theme.expressiveBlobShape
 import kotlinx.coroutines.launch
@@ -314,12 +318,14 @@ fun GalleryScreen(viewModel: MainViewModel, onOpenDetail: (GalleryItem) -> Unit)
         return
     }
 
-    val visible = remember(items, filter, direction) { items.filter { filter.matches(it, settings) } }
+    val visible = remember(items, filter, settings) {
+        settings.sort.sorted(items.filter { filter.matches(it, settings) })
+    }
     val selectedItems = remember(items, selected) { items.filter { it.key in selected } }
-    val selectedConvertible = remember(selectedItems, direction) {
+    val selectedConvertible = remember(selectedItems, settings) {
         selectedItems.filter { settings.targetFor(it.item) != null }
     }
-    val convertibleTotal = remember(items, direction) { items.count { settings.targetFor(it.item) != null } }
+    val convertibleTotal = remember(items, settings) { items.count { settings.targetFor(it.item) != null } }
 
     val startConvert = {
         // 转换在后台跑，结果靠通知告知；没有通知权限就顺手申请一下（不给也不影响转换）
@@ -440,6 +446,9 @@ fun GalleryScreen(viewModel: MainViewModel, onOpenDetail: (GalleryItem) -> Unit)
             }
             DirectionSwitch(direction = direction, onChange = viewModel::setDirection)
             FilterRow(current = filter, direction = direction, onSelect = viewModel::setFilter)
+            SortRow(current = settings.sort) { sort ->
+                viewModel.updateSettings { it.copy(sort = sort) }
+            }
             if (error != null) {
                 ErrorBanner(message = stringResource(R.string.gallery_error, error.orEmpty()))
             }
@@ -755,6 +764,74 @@ private fun FilterRow(current: GalleryFilter, direction: Direction, onSelect: (G
             )
         }
     }
+}
+
+@Composable
+private fun SortRow(current: GallerySort, onChange: (GallerySort) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = 20.dp, end = 20.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            stringResource(R.string.gallery_sort),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.weight(1f))
+        Box {
+            TextButton(
+                onClick = { expanded = true },
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
+                Text(
+                    stringResource(current.labelRes()),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.width(4.dp))
+                Icon(
+                    painterResource(R.drawable.ic_expand_more),
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                GallerySort.entries.forEach { option ->
+                    DropdownMenuItem(
+                        text = { Text(stringResource(option.labelRes())) },
+                        leadingIcon = {
+                            if (option == current) {
+                                Icon(
+                                    painterResource(R.drawable.ic_check),
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            } else {
+                                Spacer(Modifier.size(18.dp))
+                            }
+                        },
+                        onClick = {
+                            expanded = false
+                            onChange(option)
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun GallerySort.labelRes(): Int = when (this) {
+    GallerySort.TIME_DESC -> R.string.sort_time_desc
+    GallerySort.TIME_ASC -> R.string.sort_time_asc
+    GallerySort.NAME_ASC -> R.string.sort_name_asc
+    GallerySort.NAME_DESC -> R.string.sort_name_desc
+    GallerySort.SIZE_DESC -> R.string.sort_size_desc
+    GallerySort.SIZE_ASC -> R.string.sort_size_asc
 }
 
 @Composable
