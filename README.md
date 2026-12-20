@@ -5,7 +5,7 @@
 > 版本状态（2026-12-20）：1.1 已发布；2.0 已完成系统照片选择器导入和上架材料，并在 vivo X100s Pro（Android 17）真机验证，标签 `v2.0`。2.0 不新增网络权限，仍然不联网。一镜到底（SharedViewKit）经用户决定排到下一版本，2.0 未包含。2.0 的隐私政策 / 用户协议同意版本从 1 提高到 2，升级后需重新同意。真机验证结果和已知限制见 [docs/RELEASE_2.0.md](docs/RELEASE_2.0.md)。应用商店尚未提交，开发者账号、资质确认和提交由用户完成。
 
 - **动图**：vivo 双文件（`JPG` + 同名 `MP4`）↔ Google Motion Photo **单文件**（双向）
-- **HDR**：vivo 私有 XDR → **Ultra HDR**（ISO 21496-1 增益图，单向）
+- **HDR**：vivo 私有 XDR → **Ultra HDR**（ISO 21496-1 增益图；vivo XDR 只单向，公版 Ultra HDR 实况转回 vivo 双文件时保留原 Ultra HDR）
 - **2.0 导入**：用系统照片选择器（或系统文件选择器）选 JPG / MP4，复制到应用私有导入目录，不新增读取权限
 
 > 为什么要它：vivo 老机型的实况是「JPG + MP4 两个文件 + 私有尾块」，别的手机不认；
@@ -107,7 +107,7 @@ tools/g.sh :app:assembleCapture # 采集 Baseline Profile 用（正式签名、�
 
 ## 已知限制
 
-- HDR 只单向转（vivo → 标准）：vivo 的 `vivoawb` / `vivoAECA` 等私有段不含可逆的高光数据。
+- vivo XDR 只单向转（vivo → 标准）：vivo 的 `vivoawb` / `vivoAECA` 等私有段不含可逆的高光数据。公版 Ultra HDR 实况转回 vivo 双文件时不会生成 vivo XDR，而是保留原来的标准 Ultra HDR 增益图（符合 Ultra HDR 标准的主图 + 增益图 + XMP/MPF）。
 - 「Motion Photo → vivo 双文件」能写出与真机同构的私有尾块，但**vivo 相册是否认成实况需要真机验证**（实验功能）。
 - 增益图是近似合成，高光细节回不来，只能做到观感接近。
 - 2.0 的照片选择器导入已在 vivo X100s Pro（Android 17）真机验证，验证范围和未验证项见 `docs/RELEASE_2.0.md`；

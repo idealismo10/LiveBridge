@@ -5,7 +5,8 @@
 > 2026-12-20 晚：1.0 代码写完（合规、导航条适配、稳定性 / 性能 / 无障碍），真机验证情况见 §5。版本计划见 `docs/NEXT_VERSION.md`。
 > 2026-12-20：1.1 完成正式签名 + R8 + 联系邮箱，并按用户选择加入预测性返回、转换前兼容提示和
 > Baseline Profile，真机验证通过。其余候选功能排进 2.0。
-> 2026-12-20：2.0 完成系统照片选择器免权限导入和上架材料，版本号 2.0（versionCode 8），真机验证通过；
+> 2026-12-20：2.0 完成系统照片选择器免权限导入、上架材料和「公版 Ultra HDR 实况转 vivo 双文件保留 HDR」修复，
+> 版本号 2.0（versionCode 9），真机验证通过（用户确认 HDR 效果保留）；
 > 一镜到底（SharedViewKit）以及局域网互传及续传校验经用户决定延后到下一版本。
 > 一句话：把 vivo 老机型的实况照片和 XDR 照片转成国际标准格式（Motion Photo / Ultra HDR），让别的手机也能看。
 
@@ -14,7 +15,7 @@
 | 路径 | 内容 |
 |---|---|
 | `/root/workspace/LiveBridge/` | 工程（AGP 9.5.3 / Gradle 9.9.4 / Kotlin 2.5.0 / Compose BOM 2026.12.00 / material3 1.5.0 / compileSdk 37.2 / minSdk 29 / targetSdk 36） |
-| `core/` | 纯 Kotlin 核心库：解析、转换、校验、增益图合成（19 个 JUnit 测试全过） |
+| `core/` | 纯 Kotlin 核心库：解析、转换、校验、增益图合成（20 个 JUnit 测试全过） |
 | `app/` | Android 界面（Compose + M3 Expressive）+ 平台适配器 |
 | `docs/FINDINGS.md` | 实测字节级结构（vivo 尾块、标准格式参考、配对规则）——**先读这个** |
 | `docs/HDR_CALIBRATION.md` | HDR 标定：`G = 1 + maxGain × 蒙版值`，阈值 `maxGain > 0` |
@@ -36,7 +37,7 @@
 
 ```bash
 cd /root/workspace/LiveBridge
-tools/g.sh :core:test              # 19 个测试，约 15 秒
+tools/g.sh :core:test              # 20 个测试，约 15 秒
 tools/g.sh :app:assembleDebug      # 出 APK，约 20–60 秒
 tools/g.sh :app:assembleRelease    # 正式签名 + R8，输出 app/build/outputs/apk/release/app-release.apk
 tools/g.sh :app:assembleCapture    # 采集 Baseline Profile 用（正式签名、不混淆、不可调试）
@@ -78,7 +79,7 @@ setsid nohup sh -c 'pm install -r /data/local/tmp/lb.apk > /data/local/tmp/insta
 - OPPO 的视频段在 moov 后有 14723 字节私有尾巴，不是合法 box；`Mp4.walk` 遇到非法 box 会扫剩余区域找末尾的 uuid。
 - **轻量扫描**（`LiveBridge.scanItem`，App 相册用）只读文件头尾：尾部 64 KB 窗口拿 JSON 和 streaminfo，再按 streaminfo 里的字节数到「streaminfo 起点 − d」附近找蒙版标记（每条只读 2.5 KB）。
   全目录 1309 张与完整解析逐项比对：1308 张一致。已知盲区 1 张（`IMG_20260114_121403_edit_12800.jpg`，6 MB 蒙版、没有任何 streaminfo 条目对得上、没有 maxGain）。
-- **目标格式由方向和形态决定**（`ScanItem.forwardTarget(hasHdr)` / `reverseTarget()`）：实况要有配对视频才转实况；反向只有带视频的标准格式能拆回双文件；HDR 只能单向。
+- **目标格式由方向和形态决定**（`ScanItem.forwardTarget(hasHdr)` / `reverseTarget()`）：实况要有配对视频才转实况；反向只有带视频的标准格式能拆回双文件。vivo XDR 只单向转成标准格式；公版 Ultra HDR 实况反向转 vivo 双文件时保留原公版 Ultra HDR 增益图，不生成 vivo XDR。
 
 ## 4. 转换能力
 
@@ -89,13 +90,13 @@ setsid nohup sh -c 'pm install -r /data/local/tmp/lb.apk > /data/local/tmp/insta
 | vivo 实况+XDR → Ultra HDR 实况 | `Target.ULTRA_HDR_MOTION` | ✅ 测试通过 |
 | Motion Photo → vivo 双文件 | `Target.VIVO_PAIR` | ✅ 测试通过，真机转出成功（相册识别待用户确认） |
 
-HDR 只单向（vivo → 标准），这是用户要求。
+vivo XDR 只单向（vivo → 标准），不生成 vivo XDR；公版 Ultra HDR 实况转回 vivo 双文件时保留原公版 Ultra HDR 增益图（2.0 修复）。
 
 ## 5. 当前状态
 
 ### 1.0（2026-12-20，上架优先）
 
-代码已写完并编译通过，core 的 19 个测试全过。真机验证分两部分：我用无障碍自动点的部分（DSH 的「防拉起服务」会抢前台，自动化受限），
+代码已写完并编译通过，core 的 19 个测试全过（2.0 修复后为 20 个）。真机验证分两部分：我用无障碍自动点的部分（DSH 的「防拉起服务」会抢前台，自动化受限），
 和用户 2026-12-20 手动走的一遍（中断续转、设置页、权限流程、大字体、导航条），用户反馈「完全没问题」。
 
 - 已验证：启动 → 首启同意页；同意后进入相册并扫描出 1309 张、可转 671 张；深色模式下主界面正常；
@@ -184,7 +185,7 @@ HDR 只单向（vivo → 标准），这是用户要求。
 
 ### 2.0（2026-12-20，系统照片选择器 + 上架材料）
 
-- `versionCode = 8`、`versionName = "2.0"`；release 正式签名 + R8 构建通过，覆盖安装 1.1
+- `versionCode = 9`、`versionName = "2.0"`；release 正式签名 + R8 构建通过，覆盖安装 1.1
   （同签名）成功；`v2.0` 标签在最终提交上。
 - 2.0 没有新增第三方 SDK / 依赖；详情页仍保持 1.1 的 Compose 覆盖层（不做独立 Activity）。
   一镜到底（SharedViewKit）曾在开发过程中接入并验证，用户收尾时决定放到下一版本，
@@ -203,6 +204,16 @@ HDR 只单向（vivo → 标准），这是用户要求。
     同一目录内行为不变。
   - 设置 → 隐私与数据 →「清除导入的文件」调用 `ImportStore.clear`，并让相册下次进入重新扫描
     （`MainViewModel.invalidateScan`）。
+- **2.0 修复：公版 HDR 实况反向转 vivo 双文件保留 Ultra HDR**：
+  - `Converter.reverseToVivoPair` 对 `ULTRA_HDR_MOTION` 保留原公版增益图，重建主图标准 XMP/MPF
+    （`Primary` + `GainMap`），再把 vivo 最小实况尾块追加到文件最后；不生成 vivo XDR 蒙版，
+    也不写 `com.vivo.xdr.maxGain`。找不到增益图时会失败并提示，不会静默丢 HDR。
+  - 如果源 MP4 已带 vivo uuid，就沿用它的 28 字符 ID；否则生成新 ID，保证 JPG 尾块和 MP4 的 ID 一致。
+  - 新增 core 测试 `reverseHdrMotionPhotoToVivoPairKeepsUltraHdr`（增益图逐字节保留、XMP/MPF 结构、
+    视频字节、ID 一致）和 `reversePlainMotionPhotoToVivoPairStillWorks`（无 HDR 路径）；
+    core 共 20 个测试。
+  - 用户提供的 `Pictures/WeiXin/mmexport1792899606115.jpg/.mp4` 是「主图 + 独立增益图 + vivo 尾块」的例子
+    （其增益图是 Apple `HDRGainMap` 元数据）；App 暂不把 Apple 元数据识别为 HDR，后续可加兼容。
 - **合规**：
   - `docs/PRIVACY.md`、`docs/TERMS.md`、`res/values/strings_legal.xml` 更新到 2.0：
     系统照片选择器/文件选择器导入、清除导入的文件、2.0 仍不联网、无网络权限。
@@ -218,6 +229,10 @@ HDR 只单向（vivo → 标准），这是用户要求。
   - 在系统设置把权限改为「禁止」后：权限说明页可无权限导入，导入后显示「共 1 张 · 可转 1 张」和
     「未授权读取相册，只显示导入的照片」；恢复完整权限后相册数量正确恢复。
   - 设置 →「清除导入的文件」删除导入副本并重新扫描回 1309 张 / 671 张；测试结束后已清理。
+  - versionCode 9（含 HDR 修复）覆盖安装成功；转换公版 Ultra HDR 实况
+    `IMG20250626074007.jpg` 为 vivo 双文件成功，输出到 `Pictures/LiveBridge/`：
+    主图 XMP 含 `hdrgm:Version="1.0"`，Container 为 Primary+GainMap，增益图有效载荷与源逐字节一致，
+    JPG 和 MP4 的实况 ID 一致；用户已在 vivo 真机上确认转换结果保留了 HDR 效果（2026-12-20 用户反馈「奏效了」）。
 - **未验证**：Android 10、无系统照片选择器的设备、多文件（>2）/取消/超大文件/存储不足、
   没有 Google Play 服务的设备、完整批量回归；Baseline Profile 仍是 1.1 采集，2.0 未重采。
   详见 `docs/RELEASE_2.0.md`。

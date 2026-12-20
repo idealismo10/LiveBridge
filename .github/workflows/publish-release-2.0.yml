@@ -21,8 +21,8 @@ jobs:
           set -euo pipefail
           curl -fL --retry 3 -o LiveBridge-2.0-release.apk \
             "https://gitee.com/idealismo10/LiveBridge/releases/download/v2.0/LiveBridge-2.0-release.apk"
-          echo "2c327f37ff0886d20def80ae1f9b8571d64805a8af465e76f1a9329cdb196447  LiveBridge-2.0-release.apk" | sha256sum -c -
-          echo "2c327f37ff0886d20def80ae1f9b8571d64805a8af465e76f1a9329cdb196447  LiveBridge-2.0-release.apk" > LiveBridge-2.0-release.apk.sha256
+          echo "42db2ce7ddcdfa30c2390ddd3d9cfa6c3b5d38c5c5a821d77c1f331b86dbf712  LiveBridge-2.0-release.apk" | sha256sum -c -
+          echo "42db2ce7ddcdfa30c2390ddd3d9cfa6c3b5d38c5c5a821d77c1f331b86dbf712  LiveBridge-2.0-release.apk" > LiveBridge-2.0-release.apk.sha256
       - name: Create or update the GitHub release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

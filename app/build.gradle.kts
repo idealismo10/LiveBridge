@@ -28,7 +28,7 @@ android {
         applicationId = "com.livebridge.hdr"
         minSdk = 29
         targetSdk = 36
-        versionCode = 8
+        versionCode = 9
         versionName = "2.0"
     }
 

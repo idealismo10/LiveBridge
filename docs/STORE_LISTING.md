@@ -9,7 +9,7 @@
 |---|---|
 | 应用名称 | 实况互通（英文名 LiveBridge） |
 | 包名 | com.livebridge.hdr |
-| 版本 | 2.0（versionName；当前 `versionCode = 8`，以 `app/build.gradle.kts` 为准） |
+| 版本 | 2.0（versionName；当前 `versionCode = 9`，以 `app/build.gradle.kts` 为准） |
 | 开发者 | 个人开发者（Gitee / GitHub：idealismo10） |
 | 联系邮箱 | LengCOLD10@qq.com |
 | 隐私政策链接（GitHub） | https://github.com/idealismo10/LiveBridge/blob/main/docs/PRIVACY.md |
@@ -44,7 +44,7 @@ vivo 实况照片和 XDR 照片本地转成 Motion Photo / Ultra HDR；支持系
 【主要功能】
 
 - vivo 实况照片转换：把 JPG + MP4 双文件的 vivo 实况照片转成 Motion Photo 单文件，也能把标准 Motion Photo 拆回 vivo 双文件。
-- XDR / HDR 转换：把 vivo XDR 照片转成 Ultra HDR（ISO 21496-1 增益图）。HDR 只支持从 vivo 格式单向转换为标准格式；也可以输出 Ultra HDR 实况（两者的组合）。
+- XDR / HDR 转换：把 vivo XDR 照片转成 Ultra HDR（ISO 21496-1 增益图）。vivo XDR 只单向转为标准格式，不会反向生成 vivo XDR；公版 Ultra HDR 实况转回 vivo 双文件时会保留原来的标准 Ultra HDR 增益图；也可以输出 Ultra HDR 实况（两者的组合）。
 - 系统照片选择器导入（2.0）：通过系统照片选择器（或系统文件选择器）选择 JPG 或 MP4，复制到应用私有导入目录。此方式不需要新增读取权限，也不会写入系统相册；在 App 内浏览 DCIM/Camera 仍需要原有相册读取权限。
 - 本地转换、进度通知、后台转换前台服务、本地崩溃日志和转换记录。
 
@@ -64,7 +64,7 @@ vivo 实况照片和 XDR 照片本地转成 Motion Photo / Ultra HDR；支持系
 
 【使用提示】
 
-- 转换结果能否被其他设备识别，取决于对方的系统和应用；HDR 只支持 vivo → 标准格式单向转换。
+- 转换结果能否被其他设备识别，取决于对方的系统和应用；vivo XDR 转 Ultra HDR 是单向的，公版 Ultra HDR 实况转回 vivo 双文件时保留原公版 Ultra HDR。
 - 系统照片选择器 / 系统文件选择器的界面和行为由系统或系统组件提供，可能随设备和系统版本而异。
 
 【其他说明】
@@ -113,7 +113,7 @@ vivo 实况照片和 XDR 照片本地转成 Motion Photo / Ultra HDR；支持系
 ### 签名与构建
 
 - [x] 正式签名 release 构建并安装验证（vivo X100s Pro，Android 17；覆盖安装 1.1 成功）。1.1 已配置 `signing.properties` 并备份签名密钥；2.0 复用同一签名密钥，密钥和密码不提交到仓库。
-- [x] `versionName = "2.0"`，`versionCode = 8`（大于 1.1 的 7；以 `app/build.gradle.kts` 为准）。
+- [x] `versionName = "2.0"`，`versionCode = 9`（大于 1.1 的 7；以 `app/build.gradle.kts` 为准）。
 - [x] R8 / 资源压缩构建通过（2.0 未新增第三方 SDK）。
 - [x] 确认 AndroidManifest（含 AAR 合并后的 Manifest）未声明网络权限，2.0 仍然不联网；权限清单与隐私政策、App 内法务文本、商店权限说明一致。
 - [x] 确认依赖清单与 `docs/THIRD_PARTY.md`、根目录 `NOTICE` 一致，不包含与 2.0 功能无关的第三方组件。

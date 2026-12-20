@@ -249,7 +249,7 @@ class LiveBridgeTest {
     // ---------- 反向：Motion Photo → vivo 双文件 ----------
 
     @Test
-    fun reverseMotionPhotoToVivoPair() {
+    fun reverseHdrMotionPhotoToVivoPairKeepsUltraHdr() {
         val src = sample("std_hdr_motion_small.jpg")
         val item = scanItem(src, null)
         val out = File(System.getProperty("java.io.tmpdir"), "lb-test-${System.nanoTime()}").apply { mkdirs() }
@@ -259,21 +259,68 @@ class LiveBridgeTest {
             assertEquals(2, r.outputs.size)
             val jpg = r.outputs.first { it.extension == "jpg" }
             val mp4 = r.outputs.first { it.extension == "mp4" }
-            // JPG：干净主图 + vivo 最简尾块，能被识别为 vivo 实况
+            // JPG：主图 + 原公版 Ultra HDR 增益图 + vivo 实况尾块，仍是符合标准的 Ultra HDR
             val back = LiveBridge.probe(jpg, mp4)
-            assertEquals(Flavor.VIVO_LIVE, back.flavor, "${back.warnings}")
+            assertEquals(Flavor.ULTRA_HDR, back.flavor, "${back.warnings}")
+            assertEquals(SkipReason.ALREADY_STANDARD, back.skip)
+            assertEquals("1.0", back.xmp?.hdrgmVersion)
+            assertEquals(
+                listOf("Primary", "GainMap"),
+                back.xmp?.container?.map { it.semantic },
+            )
             assertNotNull(back.vivo?.livePhotoId)
             assertEquals(28, back.vivo!!.livePhotoId!!.length)
-            assertNull(back.xmp, "reverse output should drop standard XMP")
+            // MPF 的增益图偏移与容器长度一致
+            val srcLayout = Jpeg.scan(src)
+            val srcXmp = Xmp.parse(src, srcLayout)
+            val srcLoc = Probe.locate(srcLayout.eoiEnd, srcXmp, Mpf.parse(src, srcLayout), src.length())
+            val outLayout = Jpeg.scan(jpg)
+            val outXmp = Xmp.parse(jpg, outLayout)
+            val outMpf = Mpf.parse(jpg, outLayout)!!
+            val outLoc = Probe.locate(outLayout.eoiEnd, outXmp, outMpf, jpg.length())
+            assertTrue(outLoc.gainMapLength == srcLoc.gainMapLength)
+            assertEquals(outLoc.gainMapStart, outMpf.tiffOffset + back.mpf[1].offset)
+            assertEquals(back.primaryEnd, outLoc.gainMapStart)
+            // 原公版增益图逐字节保留
+            assertTrue(Io.compareRange(src, srcLoc.gainMapStart, jpg, outLoc.gainMapStart, srcLoc.gainMapLength))
+            // 主图像素数据不变
+            assertTrue(Io.compareRange(src, srcLayout.firstSos, jpg, outLayout.firstSos, srcLayout.eoiEnd - srcLayout.firstSos))
             // MP4：原视频字节原样在前，后面追加 vivo 的 uuid box
-            val layout = Jpeg.scan(src)
-            val loc = Probe.locate(layout.eoiEnd, Xmp.parse(src, layout), Mpf.parse(src, layout), src.length())
-            assertTrue(loc.videoOk)
-            assertEquals(loc.videoLength + 168L, mp4.length(), "video + vivo uuid box")
-            assertTrue(Io.compareRange(src, loc.videoStart, mp4, 0L, loc.videoLength))
+            assertTrue(srcLoc.videoOk)
+            assertEquals(srcLoc.videoLength + 168L, mp4.length(), "video + vivo uuid box")
+            assertTrue(Io.compareRange(src, srcLoc.videoStart, mp4, 0L, srcLoc.videoLength))
             // uuid box 里的 ID 与 JPG 一致
             assertEquals(back.vivo?.livePhotoId, Mp4.parse(mp4).livePhotoId)
+            assertTrue(r.checks.all { it.passed }, "${r.checks}")
         } finally {
+            Io.deleteRecursively(out)
+        }
+    }
+
+    @Test
+    fun reversePlainMotionPhotoToVivoPairStillWorks() {
+        val live = scanItem(sample("vivo_live_nomask.jpg"), sample("vivo_live_nomask.mp4"))
+        val middle = File(System.getProperty("java.io.tmpdir"), "lb-test-${System.nanoTime()}").apply { mkdirs() }
+        val out = File(System.getProperty("java.io.tmpdir"), "lb-test-${System.nanoTime()}").apply { mkdirs() }
+        try {
+            val m = LiveBridge.convert(live, middle, ConvertOptions(Target.MOTION_PHOTO, verify = VerifyLevel.FAST))
+            assertTrue(m.ok, m.message)
+            val std = LiveBridge.scanItem(m.outputs.single(), null)
+            assertEquals(Flavor.MOTION_PHOTO, std.flavor)
+            assertEquals(Target.VIVO_PAIR, std.reverseTarget())
+            val r = LiveBridge.convert(std, out, ConvertOptions(Target.VIVO_PAIR))
+            assertTrue(r.ok, r.message)
+            val jpg = r.outputs.first { it.extension == "jpg" }
+            val mp4 = r.outputs.first { it.extension == "mp4" }
+            val back = LiveBridge.probe(jpg, mp4)
+            assertEquals(Flavor.VIVO_LIVE, back.flavor, "${back.warnings}")
+            assertNull(back.xmp, "non-HDR reverse output should drop standard XMP")
+            assertNotNull(back.vivo?.livePhotoId)
+            assertEquals(28, back.vivo!!.livePhotoId!!.length)
+            assertEquals(back.vivo?.livePhotoId, Mp4.parse(mp4).livePhotoId)
+            assertTrue(r.checks.all { it.passed }, "${r.checks}")
+        } finally {
+            Io.deleteRecursively(middle)
             Io.deleteRecursively(out)
         }
     }

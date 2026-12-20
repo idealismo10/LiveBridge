@@ -8,10 +8,14 @@
 - **设置 → 隐私与数据 → 清除导入的文件**：只删除应用私有目录里的导入副本，不影响相册原件和已经转换的输出。
 - 隐私政策、用户协议更新到 2.0；由于政策文本更新，升级后需要重新同意。
 
+## 修复
+
+- **公版 Ultra HDR 实况 → vivo 双文件保留 HDR 效果**：反向转换时保留原来的公版 Ultra HDR 增益图，主图 + 增益图仍是符合国际标准（ISO 21496-1 / Ultra HDR）的结构，再追加 vivo 实况尾块；不再把 HDR 丢掉。顺带修正反向输出时 JPG 与 MP4 的实况 ID 可能不一致的问题。
+
 ## 保留功能
 
 - vivo 实况照片（JPG + MP4）→ Motion Photo，以及 Motion Photo → vivo 双文件。
-- vivo XDR → Ultra HDR（HDR 只单向转换）。
+- vivo XDR → Ultra HDR（vivo XDR 只单向转换，不反向生成 vivo XDR；公版 Ultra HDR 实况转回 vivo 双文件时保留原公版 Ultra HDR）。
 - 四关校验、批量转换、后台转换进度通知、转换记录、HDR 效果预览、预测性返回和转换前兼容提示。
 - 应用不联网、不收集个人信息、没有账号体系。
 
@@ -21,6 +25,6 @@
 - 2.0 不包含局域网互传和一镜到底（页面转场），它们排到后续版本。
 - 已安装 1.1 的用户使用同一正式签名，可以直接覆盖安装；如果装过 1.0 的 debug 包，需要先卸载。
 - APK 文件：`LiveBridge-2.0-release.apk`
-- SHA-256：`2c327f37ff0886d20def80ae1f9b8571d64805a8af465e76f1a9329cdb196447`
+- SHA-256：`42db2ce7ddcdfa30c2390ddd3d9cfa6c3b5d38c5c5a821d77c1f331b86dbf712`
 
 完整验证记录和已知限制见仓库 `docs/RELEASE_2.0.md`。

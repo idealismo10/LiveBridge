@@ -174,37 +174,87 @@ internal object Converter {
         val src = item.file
         val layout = Jpeg.scan(src)
         if (!layout.ok) return fail(SkipReason.CORRUPT, "JPEG 结构异常", checks, t0, tmpDir)
-        val loc = Probe.locate(layout.eoiEnd, Xmp.parse(src, layout), Mpf.parse(src, layout), src.length())
+        val xmp = Xmp.parse(src, layout)
+        val loc = Probe.locate(layout.eoiEnd, xmp, Mpf.parse(src, layout), src.length())
         if (!loc.videoOk || loc.videoLength <= 0) {
             return fail(SkipReason.NO_MOTION, "文件里没有可提取的视频", checks, t0, tmpDir)
         }
+        // 公版 Ultra HDR 实况反向转 vivo 双文件时，不能把 HDR 增益图丢掉：
+        // 保留原公版增益图（ISO 21496-1 / Ultra HDR）并重写主图的标准 XMP/MPF，
+        // 主图 + 增益图仍是符合国际标准的静态 Ultra HDR；vivo 实况尾块追加在最后。
+        val hasGainMap = loc.gainMapStart >= 0 && loc.gainMapLength > 0
+        if (item.flavor == Flavor.ULTRA_HDR_MOTION && !hasGainMap) {
+            return fail(SkipReason.NO_HDR, "公版 HDR 实况里找不到增益图", checks, t0, tmpDir)
+        }
+        val keepHdr = hasGainMap && (item.flavor == Flavor.ULTRA_HDR_MOTION || item.flavor == Flavor.ULTRA_HDR)
         onProgress?.invoke(Stage.PAIR, 0f)
         tmpDir.mkdirs()
         val stem = src.nameWithoutExtension
-        val id = VivoTail.newId(System.currentTimeMillis(), src.name.toByteArray())
-        val json = VivoTail.buildJson(id, 2014)
         val jpgTmp = File(tmpDir, "$stem.jpg")
         val mp4Tmp = File(tmpDir, "$stem.mp4")
 
-        // 主图：原头部（去掉 XMP / MPF）+ 熵编码数据；可选拼 vivo 最简尾块
-        val plan = Jpeg.plan(layout, null, 0)
-        FileOutputStream(jpgTmp).use { fos ->
-            val ch = fos.channel
-            Jpeg.writeHeader(src, plan, ch)
-            copyRange(src, layout.firstSos, layout.eoiEnd - layout.firstSos, ch)
-            if (options.writeVivoTail) Io.writeAll(ch, VivoTail.buildMinimalTail(json, id))
-            ch.force(true)
-        }
         // 视频：整段拷出
         FileOutputStream(mp4Tmp).use { fos -> copyRange(src, loc.videoStart, loc.videoLength, fos.channel) }
-        // 视频 uuid box：原 MP4 自带的保留；只在没有时补写
+        // 原 MP4 已带 vivo uuid 时沿用它的 ID，保证新写的 JPG 尾块和 MP4 里的 ID 一致。
         val mp4 = Mp4.parse(mp4Tmp)
+        val id = mp4.livePhotoId ?: VivoTail.newId(System.currentTimeMillis(), src.name.toByteArray())
+        val json = VivoTail.buildJson(id, 2014)
+
+        if (keepHdr) {
+            // 标准静态 Ultra HDR：主图（新 XMP/MPF）+ 原公版增益图；尾块只做 vivo 实况配对用。
+            val xmpSeg = Xmp.app1Segment(
+                Xmp.buildMain(
+                    motion = false,
+                    timestampUs = -1L,
+                    gainMapLength = loc.gainMapLength,
+                    videoLength = 0L,
+                    hdr = true,
+                ),
+            )
+            val entropyLen = layout.eoiEnd - layout.firstSos
+            val plan = Jpeg.plan(layout, xmpSeg, Mpf.segmentSize(2))
+            val primaryLen = plan.headerSize + entropyLen
+            val tiffOffset = plan.mpfTiffOffset
+            val mpf = Mpf.buildSegment(listOf(
+                MpfEntry(0x00030000L, primaryLen, 0L),
+                MpfEntry(0x00000000L, loc.gainMapLength, primaryLen - tiffOffset),
+            ))
+            System.arraycopy(mpf, 0, plan.mpfLiteral!!, 0, minOf(mpf.size, plan.mpfLiteral!!.size))
+            FileOutputStream(jpgTmp).use { fos ->
+                val ch = fos.channel
+                Jpeg.writeHeader(src, plan, ch)
+                copyRange(src, layout.firstSos, entropyLen, ch)
+                copyRange(src, loc.gainMapStart, loc.gainMapLength, ch)
+                if (options.writeVivoTail) Io.writeAll(ch, VivoTail.buildMinimalTail(json, id))
+                ch.force(true)
+            }
+        } else {
+            // 主图：原头部（去掉 XMP / MPF）+ 熵编码数据；可选拼 vivo 最简尾块
+            val plan = Jpeg.plan(layout, null, 0)
+            FileOutputStream(jpgTmp).use { fos ->
+                val ch = fos.channel
+                Jpeg.writeHeader(src, plan, ch)
+                copyRange(src, layout.firstSos, layout.eoiEnd - layout.firstSos, ch)
+                if (options.writeVivoTail) Io.writeAll(ch, VivoTail.buildMinimalTail(json, id))
+                ch.force(true)
+            }
+        }
+        // 视频 uuid box：原 MP4 自带的保留；只在没有时补写
         if (options.writeVivoTail && mp4.livePhotoId == null) {
             FileOutputStream(mp4Tmp, true).use { fos -> Io.writeAll(fos.channel, VivoTail.buildUuidBox(json, id)) }
         }
 
         onProgress?.invoke(Stage.VERIFY, 0f)
         checks.add(CheckResult(CheckKind.STRUCTURE, true, "主图 ${jpgTmp.length()} B，视频 ${mp4Tmp.length()} B"))
+        if (keepHdr) {
+            checks.add(
+                CheckResult(
+                    CheckKind.SEMANTIC,
+                    true,
+                    "已保留公版 Ultra HDR 增益图（${loc.gainMapLength} B）",
+                ),
+            )
+        }
         val jpgFinal = File(outDir, "$stem.jpg")
         val mp4Final = File(outDir, "$stem.mp4")
         Io.moveReplace(jpgTmp, jpgFinal)
