@@ -5,7 +5,11 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
 import android.widget.ImageView
-import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -52,6 +56,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -60,6 +65,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -82,6 +88,7 @@ import com.livebridge.hdr.convert.ConvertTask
 import com.livebridge.hdr.data.Direction
 import com.livebridge.hdr.data.GalleryItem
 import com.livebridge.hdr.data.OutputRef
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.Locale
@@ -106,9 +113,41 @@ fun DetailScreen(viewModel: MainViewModel, item: GalleryItem, onBack: () -> Unit
         viewModel.closeDetail()
         onBack()
     }
-    BackHandler(onBack = close)
+    // 预测性返回：系统手势的进度驱动详情层缩小、淡出，看到下面的相册；
+    // 松手取消时回弹，手势完成后才真正关闭。
+    var backProgress by remember { mutableFloatStateOf(0f) }
+    PredictiveBackHandler(enabled = true) { progressFlow ->
+        try {
+            progressFlow.collect { event -> backProgress = event.progress }
+            backProgress = 1f
+            close()
+        } catch (e: CancellationException) {
+            backProgress = 0f
+            throw e
+        }
+    }
+    val visualProgress by animateFloatAsState(
+        targetValue = backProgress,
+        animationSpec = if (backProgress == 0f) {
+            spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
+        } else {
+            tween(durationMillis = 0)
+        },
+        label = "DetailBackProgress",
+    )
 
-    Scaffold(
+    Surface(
+        modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                val scale = 1f - 0.06f * visualProgress
+                scaleX = scale
+                scaleY = scale
+                alpha = 1f - 0.25f * visualProgress
+            },
+        color = MaterialTheme.colorScheme.background,
+    ) {
+        Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text(item.item.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
@@ -179,6 +218,9 @@ fun DetailScreen(viewModel: MainViewModel, item: GalleryItem, onBack: () -> Unit
                             output = output,
                             onOpen = viewModel::openOutput,
                         )
+                        if (target != null) {
+                            CompatibilityCard(target)
+                        }
 
                         var expanded by remember { mutableStateOf(false) }
                         TextButton(
@@ -202,6 +244,7 @@ fun DetailScreen(viewModel: MainViewModel, item: GalleryItem, onBack: () -> Unit
                 }
             }
         }
+    }
     }
 }
 
@@ -400,6 +443,25 @@ private fun SummaryCard(
             }
         }
     }
+}
+
+/** 转换前的兼容提示：让用户知道对方设备/软件大概能看到什么。 */
+@Composable
+private fun CompatibilityCard(target: Target) {
+    SectionCard(stringResource(R.string.detail_compat_title), R.drawable.ic_info) {
+        Text(
+            stringResource(compatHint(target)),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+private fun compatHint(target: Target): Int = when (target) {
+    Target.MOTION_PHOTO -> R.string.detail_compat_motion
+    Target.ULTRA_HDR -> R.string.detail_compat_ultra_hdr
+    Target.ULTRA_HDR_MOTION -> R.string.detail_compat_ultra_hdr_motion
+    Target.VIVO_PAIR -> R.string.detail_compat_vivo_pair
 }
 
 /** 当前方向下不能转的原因（给人看的，不是内部状态名）。 */

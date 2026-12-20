@@ -28,7 +28,7 @@ android {
         applicationId = "com.livebridge.hdr"
         minSdk = 29
         targetSdk = 36
-        versionCode = 3
+        versionCode = 4
         versionName = "1.1"
     }
 
@@ -51,6 +51,16 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+        }
+        // 只用于在真机上采集 Baseline Profile：正式签名、不可调试、不跑 R8，
+        // 这样 ART 记录到的是原始类名，AGP 在构建 release 时会用 R8 mapping 重映射。
+        create("capture") {
+            initWith(getByName("release"))
+            isMinifyEnabled = false
+            isShrinkResources = false
             if (hasReleaseSigning) {
                 signingConfig = signingConfigs.getByName("release")
             }

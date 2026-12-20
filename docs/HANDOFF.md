@@ -3,7 +3,8 @@
 > 2026-12-13 · vivo X100s Pro 上开发（无电脑，proot Ubuntu 本机编译）
 > 2026-12-20 更新：界面重写完成，v0.1 可用。
 > 2026-12-20 晚：1.0 代码写完（合规、导航条适配、稳定性 / 性能 / 无障碍），真机验证情况见 §5。版本计划见 `docs/NEXT_VERSION.md`。
-> 2026-12-20：1.1 完成正式签名 + R8 + 联系邮箱，真机验证通过。其余 1.1 候选功能等用户挑选。
+> 2026-12-20：1.1 完成正式签名 + R8 + 联系邮箱，并按用户选择加入预测性返回、转换前兼容提示和
+> Baseline Profile，真机验证通过。其余候选功能排进 2.0。
 > 一句话：把 vivo 老机型的实况照片和 XDR 照片转成国际标准格式（Motion Photo / Ultra HDR），让别的手机也能看。
 
 ## 1. 项目在哪
@@ -16,7 +17,7 @@
 | `docs/FINDINGS.md` | 实测字节级结构（vivo 尾块、标准格式参考、配对规则）——**先读这个** |
 | `docs/HDR_CALIBRATION.md` | HDR 标定：`G = 1 + maxGain × 蒙版值`，阈值 `maxGain > 0` |
 | `docs/UI_NOTES.md` | v0.1 界面重写的需求和完成情况 |
-| `docs/NEXT_VERSION.md` | **版本计划**：1.0 / 1.1 已实现的做法、剩余候选功能的难度评估（等用户挑选进 1.1 或 2.0） |
+| `docs/NEXT_VERSION.md` | **版本计划**：1.0 / 1.1 已实现的做法、2.0 候选功能的难度评估 |
 | `docs/PRIVACY.md`、`docs/TERMS.md` | 隐私政策和用户协议（App 内全文在 `res/values/strings_legal.xml`，三处同步；1.1 联系邮箱已填） |
 | `tools/g.sh` | **唯一构建入口**（文件锁串行，手机内存只够一个 Gradle） |
 | `tools/wrap-buildtools.sh` | 给 x86_64 的 aapt2/zipalign 套 qemu（手机是 arm64） |
@@ -34,6 +35,7 @@ cd /root/workspace/LiveBridge
 tools/g.sh :core:test              # 19 个测试，约 15 秒
 tools/g.sh :app:assembleDebug      # 出 APK，约 20–60 秒
 tools/g.sh :app:assembleRelease    # 正式签名 + R8，输出 app/build/outputs/apk/release/app-release.apk
+tools/g.sh :app:assembleCapture    # 采集 Baseline Profile 用（正式签名、不混淆、不可调试）
 cp app/build/outputs/apk/debug/app-debug.apk /sdcard/Download/DSH-Go/LiveBridge-debug.apk
 ```
 
@@ -107,29 +109,66 @@ HDR 只单向（vivo → 标准），这是用户要求。
 - 1.0 仍然是 debug 包：用户决定先不签名，上架时再做签名和 R8（已在 1.1 补上）。
 - 设置页「关于」里有 GitHub 和 Gitee 链接（点开交给系统浏览器，App 本身不联网）。
 
-### 1.1（2026-12-20，正式签名 + R8）
+### 1.1（2026-12-20，正式签名 + R8 + 预测性返回 + 兼容提示 + Baseline Profile）
 
-- `versionCode = 3`、`versionName = "1.1"`；release 开启 R8 混淆和资源压缩，规则在
+- `versionCode = 4`、`versionName = "1.1"`；release 开启 R8 混淆和资源压缩，规则在
   `app/proguard-rules.pro`（忽略 core 桌面兜底用到的 `java.awt` / `javax.imageio`）。
 - 使用独立正式签名密钥（RSA 4096，PKCS12，别名 `livebridge`），
   证书 SHA-256 `8582c4aa90728fdaf9f76612fd91da41aae13ddbf95a596f6250d50c02d0367c`。
   密钥和密码备份在手机存储 `Download/DSH-Go/LiveBridge-signing/`。
-- 隐私政策、用户协议、App 内文本同步为 1.1，联系邮箱填 `cording.reward_8w@icloud.com`。
+- 隐私政策、用户协议、App 内文本同步为 1.1，联系邮箱填 QQ 英文别名 `LengCOLD10@qq.com`。
   没有新增权限或联网行为，`ConsentState.CURRENT_VERSION` 保持 1。
 - 顺手修了 release lint 报的备份规则：只 include `sharedpref` 时，file 域本来就不会备份，
   删掉了 9 条不合法（路径不在 include 内）的 exclude。
+- 预测性返回：详情页改用 `PredictiveBackHandler`，返回手势驱动详情层缩小/淡出，取消时弹簧回弹，
+  完成后才关闭；原来的 `Surface` 包装从 `AppNavHost` 移进了 `DetailScreen`，缩放时才能露出下层相册。
+- 兼容提示：详情页「会转成」下面新增「兼容提示」卡片，按 Motion Photo / Ultra HDR /
+  Ultra HDR 实况 / vivo 双文件分别提示对方设备或聊天软件可能的表现。
+- Baseline Profile：`app/src/main/baseline-prof.txt` 是从真机采集的 1060 条
+  `com/livebridge/` 规则（正式签名、不可调试、不跑 R8 的 `capture` 包采集）；
+  构建时 AGP 自动合并并重映射，APK 内含 `assets/dexopt/baseline.prof`。
+  真机上 `dumpsys package dexopt` 显示 `arm64: [status=speed-profile] [reason=install]`。
+  没有引入 macrobenchmark 模块，也没有做前后启动耗时对比。
 - 真机验证：卸载 1.0 debug 版后安装 1.1 release（flags 不再带 `DEBUGGABLE`）；
   首启同意 → 相册权限 → 首轮扫描 1309 张 / 可转 671 张；
   转换 `IMG_20250721_132907.jpg`（vivo 实况 + XDR）成功，显示「校验 4/4 项通过」，
   输出 `DCIM/LiveBridge/IMG_20250721_132907_HDR_MP.jpg`（9.6 MB）；
   切到 HDR 效果预览正常；设置页显示「版本 1.1」、崩溃日志 0 份。
+  最终 1.1 包（versionCode 4）冷启动 `am start -W` 为 314ms，首轮扫描仍是 1309 / 671；
+  详情页能看到兼容提示卡片；边缘返回手势进行中截图确认详情层缩小、下层内容露出，松手后回到相册。
 - 正式签名与 1.0 的 debug 签名不同，已经装了 debug 版的手机需要先卸载再安装 1.1。
-- 联系邮箱目前先用 iCloud 隐藏地址；用户想改用 QQ 邮箱英文别名（不暴露 QQ 号），
-  等用户给地址后同步三处并重新打包。
 - 1.1 的 release APK 另存为 `/sdcard/Download/DSH-Go/LiveBridge-1.1-release.apk`，
   交接文档在 `/sdcard/Download/DSH-Go/LiveBridge-1.1-交接/`。
-- 剩余候选功能（互传、一镜到底、预测性返回、照片选择器、Baseline Profile、iPhone 实况等）
-  和难度评估见 `docs/NEXT_VERSION.md`，等用户选择。
+- 之前只含签名/R8 的中间 1.1（versionCode 3）已被 versionCode 4 的最终 1.1 取代，
+  `v1.1` 标签已更新到最终提交。
+- 用户没选的候选功能（局域网互传、一镜到底、系统照片选择器、iPhone 实况、
+  传输中断续传和校验、应用商店上架）排进 2.0，难度评估见 `docs/NEXT_VERSION.md`。
+
+#### Baseline Profile 重新采集步骤
+
+1. `tools/g.sh :app:assembleCapture`，安装 `app/build/outputs/apk/capture/app-capture.apk`（同签名，可覆盖安装）。
+2. 停用 ProfileInstaller、重置编译状态：
+   ```
+   am broadcast -a androidx.profileinstaller.action.SKIP_FILE --es EXTRA_SKIP_FILE_OPERATION WRITE_SKIP_FILE -n com.livebridge.hdr/androidx.profileinstaller.ProfileInstallReceiver
+   am force-stop com.livebridge.hdr
+   cmd package compile -f -m verify com.livebridge.hdr
+   pm art clear-app-profiles com.livebridge.hdr
+   ```
+3. 冷启动并走关键路径（扫描、打开详情、切换 HDR、返回），至少等 5 秒。
+4. 保存并导出：
+   ```
+   am broadcast -a androidx.profileinstaller.action.SAVE_PROFILE -n com.livebridge.hdr/androidx.profileinstaller.ProfileInstallReceiver
+   sleep 2; am force-stop com.livebridge.hdr
+   cmd package dump-profiles --dump-classes-and-methods com.livebridge.hdr
+   ```
+   导出文件在 `/data/misc/profman/com.livebridge.hdr-primary.prof.txt`；
+   只保留 `com/livebridge/` 的行写入 `app/src/main/baseline-prof.txt`。
+5. 采集完删掉 skip 文件（否则正式包不安装 Baseline Profile）：
+   ```
+   am broadcast -a androidx.profileinstaller.action.SKIP_FILE --es EXTRA_SKIP_FILE_OPERATION DELETE_SKIP_FILE -n com.livebridge.hdr/androidx.profileinstaller.ProfileInstallReceiver
+   ```
+6. 重新 `tools/g.sh :app:assembleRelease`，安装后用 `dumpsys package dexopt` 确认
+   `arm64: [status=speed-profile] [reason=install]`。
 
 ### v0.1
 

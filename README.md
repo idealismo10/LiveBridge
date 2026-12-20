@@ -66,11 +66,15 @@ offset 相对 TIFF 头。
 tools/g.sh :core:test           # 核心库测试
 tools/g.sh :app:assembleDebug   # 出 APK
 tools/g.sh :app:assembleRelease # 正式签名 + R8，出 app-release.apk
+tools/g.sh :app:assembleCapture # 采集 Baseline Profile 用（正式签名、不混淆、不可调试）
 ```
 
 正式签名读取工程根目录的 `signing.properties`（已被 `.gitignore` 忽略，含 `storeFile` /
 `storePassword` / `keyAlias` / `keyPassword`）。没有这个文件时 release 仍可构建，但产物未签名；
 密钥和密码请自行保管，不要提交到仓库。
+
+`app/src/main/baseline-prof.txt` 是 1.1 在真机上采集的 Baseline Profile 规则，构建时由 AGP
+合并进 APK 的 `assets/dexopt/`；重新采集步骤见 `docs/HANDOFF.md`。
 
 > 在 ARM64 设备（如手机上的 proot Ubuntu）本机编译时，官方 `aapt2` / `zipalign` 只有 x86_64 版本，
 > 需要用 qemu-user 包一层：见 `tools/wrap-buildtools.sh`。

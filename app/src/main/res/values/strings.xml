@@ -86,6 +86,11 @@
     <string name="detail_why_already_vivo">已经是 vivo 格式了。想转成公版，把方向切到「vivo → 公版」</string>
     <string name="detail_why_hdr_one_way">HDR 只能从 vivo 转到公版，转不回来</string>
     <string name="detail_why_plain">这是普通照片，不需要转换</string>
+    <string name="detail_compat_title">兼容提示</string>
+    <string name="detail_compat_motion">对方设备支持 Motion Photo / 动态照片时能看到实况；部分聊天软件会把它压成静态图，发送原图更可靠。</string>
+    <string name="detail_compat_ultra_hdr">支持 Ultra HDR 的手机和相册会显示 HDR 提亮；旧设备或不支持的 App 会按普通 SDR 照片显示。</string>
+    <string name="detail_compat_ultra_hdr_motion">对方需要同时支持 Ultra HDR 和 Motion Photo；只支持其中一项时，可能只能看到静态 HDR 或普通实况。</string>
+    <string name="detail_compat_vivo_pair">这是 vivo 私有双文件格式，主要给 vivo 相册识别；其它品牌手机可能只显示一张普通照片和一段单独的视频。</string>
 
     <!-- 设置：高级 -->
     <string name="settings_section_advanced">高级</string>

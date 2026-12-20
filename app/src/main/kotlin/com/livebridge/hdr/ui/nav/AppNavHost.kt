@@ -5,8 +5,6 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.runtime.Composable
@@ -84,16 +82,11 @@ fun AppNavHost() {
 
         val opened = detailItem
         if (opened != null) {
-            Surface(
-                modifier = Modifier.fillMaxSize(),
-                color = MaterialTheme.colorScheme.background,
-            ) {
-                DetailScreen(
-                    viewModel = viewModel,
-                    item = opened,
-                    onBack = { detailKey = null },
-                )
-            }
+            DetailScreen(
+                viewModel = viewModel,
+                item = opened,
+                onBack = { detailKey = null },
+            )
         }
     }
 }
