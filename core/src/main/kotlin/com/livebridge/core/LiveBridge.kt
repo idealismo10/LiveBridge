@@ -1,6 +1,8 @@
 package com.livebridge.core
 
 import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
 
 /**
  * 核心入口。实现见同包下的各个文件：
@@ -108,6 +110,37 @@ object LiveBridge {
         val loc = Probe.locate(layout.eoiEnd, xmp, Mpf.parse(file, layout), file.length())
         if (!loc.videoOk) return null
         return Io.readAt(file, loc.videoStart, loc.videoLength.toInt())
+    }
+
+    /** 把标准格式里的内嵌视频流式写到文件，供播放器预览；没有视频或失败返回 false。 */
+    fun extractVideoTo(file: File, dest: File): Boolean {
+        val layout = Jpeg.scan(file)
+        if (!layout.ok) return false
+        val xmp = Xmp.parse(file, layout) ?: return false
+        val loc = Probe.locate(layout.eoiEnd, xmp, Mpf.parse(file, layout), file.length())
+        if (!loc.videoOk || loc.videoLength <= 0) return false
+        val parent = dest.absoluteFile.parentFile ?: return false
+        val tmp = File(parent, dest.name + ".part")
+        return try {
+            parent.mkdirs()
+            FileOutputStream(tmp).use { fos ->
+                FileInputStream(file).use { fis ->
+                    val copied = Io.transfer(fis.channel, loc.videoStart, loc.videoLength, fos.channel)
+                    if (copied != loc.videoLength) error("short copy")
+                }
+                fos.channel.force(true)
+            }
+            if (tmp.renameTo(dest)) {
+                true
+            } else {
+                tmp.copyTo(dest, overwrite = true)
+                tmp.delete()
+                true
+            }
+        } catch (_: Throwable) {
+            tmp.delete()
+            false
+        }
     }
 
     /** 把增益图作用到主图上并压回可显示的 SDR（预览用）。 */

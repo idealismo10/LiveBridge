@@ -27,6 +27,7 @@
     <string name="filter_convertible">可转</string>
     <string name="filter_live">实况</string>
     <string name="filter_hdr">HDR</string>
+    <string name="filter_shared">分享</string>
     <string name="gallery_sort">排序</string>
     <string name="sort_time_desc">时间：晚到早</string>
     <string name="sort_time_asc">时间：早到晚</string>
@@ -37,6 +38,10 @@
     <string name="badge_live">实况</string>
     <string name="badge_hdr">HDR</string>
     <string name="action_select_all">全选</string>
+    <string name="action_share">分享</string>
+    <string name="share_choose_title">分享到</string>
+    <string name="share_import_failed">导入分享的文件失败</string>
+    <string name="share_import_video_only">已导入 %1$d 个视频；未找到同名 JPG，请同时选择同名的 JPG 和 MP4</string>
     <string name="action_cancel">取消</string>
     <string name="action_back">返回</string>
     <string name="convert_n">转换 %1$d 张</string>
@@ -113,6 +118,13 @@
     <string name="detail_loading">正在解析…</string>
     <string name="detail_sdr">SDR 原图</string>
     <string name="detail_hdr">HDR 效果</string>
+    <string name="detail_play_live">长按预览实况</string>
+    <string name="detail_live_failed">无法播放实况视频</string>
+    <string name="detail_missing_video_title">补选实况视频</string>
+    <string name="detail_missing_video_desc">这张照片缺少配套的 MP4，也没有找到同名视频。选择与它配对的 MP4 后就能按实况转换。</string>
+    <string name="detail_pick_video">选择 MP4</string>
+    <string name="detail_picked_video">视频已导入，正在重新识别</string>
+    <string name="detail_pick_video_failed">视频导入失败，请重试</string>
     <string name="detail_hdr_synthesized">现场合成增益图（vivo 原片）</string>
     <string name="detail_hdr_existing">文件自带增益图</string>
     <string name="detail_hdr_real">真实 HDR：%1$s，已按屏幕亮度余量提亮</string>

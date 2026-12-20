@@ -94,6 +94,12 @@ object MediaImporter {
         ImportResult(imported, skipped, failed, files, message)
     }
 
+    /** 把一个 URI 直接复制到指定路径（用于给单张分享补选同名的另一半文件）。 */
+    suspend fun importTo(context: Context, uri: Uri, dest: File): Boolean {
+        val resolver = context.applicationContext.contentResolver
+        return withContext(Dispatchers.IO) { copyOne(resolver, uri, dest) }
+    }
+
     /** 查询一个 URI 的显示名和 MIME，判断类型并补全扩展名。查询失败不抛出，尽量用 URI 兜底。 */
     private fun probe(resolver: ContentResolver, uri: Uri): Probe {
         var displayName: String? = null

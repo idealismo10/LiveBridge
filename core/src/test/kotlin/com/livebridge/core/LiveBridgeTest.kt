@@ -132,6 +132,22 @@ class LiveBridgeTest {
     }
 
     @Test
+    fun extractVideoToFile() {
+        val src = sample("std_hdr_motion_small.jpg")
+        val expected = LiveBridge.extractVideo(src)
+        assertNotNull(expected)
+        val out = File(System.getProperty("java.io.tmpdir"), "lb-extract-${System.nanoTime()}.mp4")
+        try {
+            assertTrue(LiveBridge.extractVideoTo(src, out))
+            assertTrue(out.length() == expected.size.toLong())
+            assertTrue(out.readBytes().contentEquals(expected))
+        } finally {
+            out.delete()
+            File(out.absoluteFile.parentFile, out.name + ".part").delete()
+        }
+    }
+
+    @Test
     fun probeStandardSmallAndHdrOnly() {
         assertEquals(Flavor.ULTRA_HDR_MOTION, LiveBridge.probe(sample("std_hdr_motion_small.jpg")).flavor)
         assertEquals(Flavor.ULTRA_HDR, LiveBridge.probe(sample("std_hdr_only.jpg")).flavor)

@@ -43,6 +43,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.livebridge.hdr.AppGraph
 import com.livebridge.hdr.R
+import com.livebridge.hdr.data.ShareInbox
 import com.livebridge.hdr.ui.legal.LegalDoc
 import com.livebridge.hdr.ui.legal.LegalDocumentScreen
 
@@ -120,6 +121,8 @@ fun ConsentScreen() {
             Spacer(Modifier.height(8.dp))
             TextButton(
                 onClick = {
+                    // 不同意时不处理分享进来的文件，避免下次正常打开时被补导入
+                    ShareInbox.clear()
                     val activity = context.findActivity()
                     if (activity != null) {
                         // 正常路径：结束当前 Activity（单 Activity 应用，finish 即退出）

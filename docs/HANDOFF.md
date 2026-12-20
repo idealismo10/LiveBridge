@@ -12,6 +12,9 @@
 > 2026-12-20 晚：2.0.1 完成相册排序、设置 → 高级 的「高级功能说明」链接、关于页重写、
 > 基于 Gitee 发行版的「检查更新」和「完全离线模式」，并修复 `version=2200` 误判和
 > HDR 判定阈值不生效；版本号 2.0.1（versionCode 10），同意版本 2 → 3，真机验证通过。
+> 2026-12-20 晚：2.1 完成应用内「分享」、实况长按预览、系统分享菜单接收（单文件自动找
+> 同名 JPG/MP4，按实况 ID 兜底）和分享导入后的「分享」转换界面；版本号 2.1（versionCode 11），
+> 同意版本 3 → 4；已真机验证系统相册分享导入，黑屏/分享面板上下文的最终修复待用户复测。
 > 一句话：把 vivo 老机型的实况照片和 XDR 照片转成国际标准格式（Motion Photo / Ultra HDR），让别的手机也能看。
 
 ## 1. 项目在哪
@@ -19,17 +22,18 @@
 | 路径 | 内容 |
 |---|---|
 | `/root/workspace/LiveBridge/` | 工程（AGP 9.5.3 / Gradle 9.9.4 / Kotlin 2.5.0 / Compose BOM 2026.12.00 / material3 1.5.0 / compileSdk 37.2 / minSdk 29 / targetSdk 36） |
-| `core/` | 纯 Kotlin 核心库：解析、转换、校验、增益图合成、版本比较（24 个 JUnit 测试全过） |
+| `core/` | 纯 Kotlin 核心库：解析、转换、校验、增益图合成、版本比较、内嵌视频提取（25 个 JUnit 测试全过） |
 | `app/` | Android 界面（Compose + M3 Expressive）+ 平台适配器 |
 | `docs/FINDINGS.md` | 实测字节级结构（vivo 尾块、标准格式参考、配对规则）——**先读这个** |
 | `docs/HDR_CALIBRATION.md` | HDR 标定：`G = 1 + maxGain × 蒙版值`，阈值 `maxGain > 0` |
 | `docs/UI_NOTES.md` | v0.1 界面重写的需求和完成情况 |
-| `docs/NEXT_VERSION.md` | **版本计划**：1.0 / 1.1 / 2.0 / 2.0.1 已实现范围、延后版本的候选功能难度评估 |
+| `docs/NEXT_VERSION.md` | **版本计划**：1.0 / 1.1 / 2.0 / 2.0.1 / 2.1 已实现范围、延后版本的候选功能难度评估 |
 | `docs/PRIVACY.md`、`docs/TERMS.md` | 隐私政策和用户协议（App 内全文在 `res/values/strings_legal.xml`，三处同步；2.0.1 起说明检查更新和完全离线模式） |
 | `docs/ADVANCED.md` | **高级功能说明**：HDR 标定参数、实验开关、校验级别和排错（App 设置 → 高级 里有 GitHub / Gitee 链接） |
 | `docs/RELEASE_2.0.md` | 2.0 功能范围、构建与真机验证结果、已知限制 |
 | `docs/RELEASE_2.0.1.md` | 2.0.1 功能范围、构建与真机验证结果、已知限制 |
-| `docs/STORE_LISTING.md`、`docs/THIRD_PARTY.md` | 2.0.1 应用商店上架材料、第三方组件许可 |
+| `docs/RELEASE_2.1.md` | 2.1 功能范围、构建与真机验证结果、已知限制 |
+| `docs/STORE_LISTING.md`、`docs/THIRD_PARTY.md` | 2.1 应用商店上架材料、第三方组件许可 |
 | `tools/g.sh` | **唯一构建入口**（文件锁串行，手机内存只够一个 Gradle） |
 | `tools/wrap-buildtools.sh` | 给 x86_64 的 aapt2/zipalign 套 qemu（手机是 arm64） |
 | `env.sh` | JAVA_HOME / ANDROID_HOME / Gradle 路径 |
@@ -43,7 +47,7 @@
 
 ```bash
 cd /root/workspace/LiveBridge
-tools/g.sh :core:test              # 24 个测试，约 15 秒
+tools/g.sh :core:test              # 25 个测试，约 15 秒
 tools/g.sh :app:assembleDebug      # 出 APK，约 20–60 秒
 tools/g.sh :app:assembleRelease    # 正式签名 + R8，输出 app/build/outputs/apk/release/app-release.apk
 tools/g.sh :app:assembleCapture    # 采集 Baseline Profile 用（正式签名、不混淆、不可调试）
@@ -188,6 +192,42 @@ vivo XDR 只单向（vivo → 标准），不生成 vivo XDR；公版 Ultra HDR 
    ```
 6. 重新 `tools/g.sh :app:assembleRelease`，安装后用 `dumpsys package dexopt` 确认
    `arm64: [status=speed-profile] [reason=install]`。
+
+### 2.1（2026-12-20，应用内分享 + 实况长按预览 + 系统分享导入）
+
+- `versionCode = 11`、`versionName = "2.1"`；release 正式签名 + R8 构建通过，覆盖安装 2.0.1
+  （同签名）成功；`v2.1` 标签待用户复测通过后打。2.1 没有新增权限（INTERNET 仍仅检查更新）、
+  没有新增第三方 SDK。
+- **应用内分享**：详情页转换结果区与记录页每条记录新增「分享」；`MediaOutput.shareIntent`
+  用 MediaStore 输出 URI + 临时读权限，单文件 `ACTION_SEND`、JPG+MP4 双文件
+  `ACTION_SEND_MULTIPLE`，不需要 FileProvider。分享面板由当前 Activity 上下文启动
+  （`MainViewModel.shareOutputs(outputs, host)`），避免悬浮窗口模式下 chooser 落在应用窗口后面。
+- **实况长按预览**：`ui/detail/LivePhotoPreview.kt` + `DetailScreen`；vivo 实况播放配对 MP4，
+  公版 Motion Photo 用 core 新方法 `LiveBridge.extractVideoTo` 流式提取到
+  `cache/live_preview/` 后播放；`livePhotoLongPress` 用 pointerInput 监听约 0.4 秒长按，
+  松手或翻页器接管时停止；不消费滑动事件，水平翻页仍可用；播放时窗口临时切回默认色彩模式，
+  结束后恢复，修复 HDR 窗口模式下视频 Surface 黑屏；退出详情/切换预览页/自绘清理时释放。
+- **系统分享菜单接收**：MainActivity 增加 `ACTION_SEND` / `ACTION_SEND_MULTIPLE`
+  （`image/*`、`video/*`）intent-filter；`ShareInbox` 暂存 URI，同意隐私政策后由 AppNavHost
+  导入。`SharedMediaResolver` 按同目录同名找配套 JPG/MP4（无相对路径时全局唯一命中）；
+  `SharedMediaCompleter` 再用已扫描媒体按实况 ID 找回原始 MP4 复制到导入 JPG 旁。
+  导入后 `MainViewModel.showShared` 切到「分享」筛选并选中可转文件；缺少配套视频的
+  vivo 实况不自动选中，方便点开详情「补选实况视频」。
+- **补选实况视频**：`DetailScreen` 对导入且缺视频的 vivo 实况 JPG 显示卡片；选同名 MP4 后
+  用 `MediaImporter.importTo` 直接复制到同目录同 base 的 `.mp4` 路径，重新扫描并刷新详情。
+- **合规**：`PRIVACY.md`、`TERMS.md`、`strings_legal.xml` 更新到 2.1；同意版本 3 → 4
+  （分享导入/应用内分享的说明）。
+- **验证**：
+  - core 25 个测试全过（新增 `extractVideoToFile`）；debug/release 构建通过。
+  - 覆盖安装 2.1 成功；同意版本 4 的新同意页显示并接受。
+  - vivo 相册分享一张动态照片到本 App：Toast「已导入 2 个文件」，自动切到「分享」筛选，
+    该照片选中、底部显示「已选 1 张 · 可转 1 张 / 转换 1 张」。
+  - 冷启动 `file://` 单文件分享意图：自动补出同名 MP4，导入 2 个文件并进入「分享」筛选。
+  - 之前已复现长按时预览黑屏；最终 CL 已改为播放时退出 HDR 窗口色彩模式，并改为 Activity
+    上下文启动分享 chooser，**以用户复测结果为准**。
+- **未验证**：黑屏修复后的最终长按播放、应用内分享面板在正常全屏/悬浮窗口下的显示、
+  「补选实况视频」缺视频场景、其他分享来源（微信/QQ/文件管理器）、Android 10 / 部分授权边界。
+  详见 `docs/RELEASE_2.1.md`。
 
 ### 2.0.1（2026-12-20，排序 + 检查更新 + 离线模式 + 高级说明）
 

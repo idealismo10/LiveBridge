@@ -2,6 +2,7 @@ package com.livebridge.hdr.platform
 
 import android.content.ContentValues
 import android.content.Context
+import android.content.ClipData
 import android.content.Intent
 import android.net.Uri
 import android.os.Environment
@@ -81,6 +82,33 @@ class MediaOutput(context: Context) {
         Intent(Intent.ACTION_VIEW)
             .setDataAndType(Uri.parse(output.uri), output.mime)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+
+    /** 把转换结果交给系统分享菜单；JPG+MP4 双文件走 ACTION_SEND_MULTIPLE。 */
+    fun shareIntent(outputs: List<OutputRef>): Intent {
+        require(outputs.isNotEmpty()) { "shareIntent: outputs is empty" }
+        val uris = outputs.map { Uri.parse(it.uri) }
+        val send = if (uris.size == 1) {
+            Intent(Intent.ACTION_SEND).apply {
+                type = outputs.first().mime
+                putExtra(Intent.EXTRA_STREAM, uris.first())
+                clipData = ClipData.newUri(resolver, outputs.first().name, uris.first())
+            }
+        } else {
+            Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                // 实况双文件是 JPG + MP4，混合类型必须用 */* 才能出现在分享面板里
+                val mixed = outputs.map { it.mime }.distinct().size > 1
+                type = if (mixed) "*/*" else outputs.first().mime
+                putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
+                clipData = ClipData.newUri(resolver, outputs.first().name, uris.first()).also { clip ->
+                    uris.drop(1).forEach { uri -> clip.addItem(ClipData.Item(uri)) }
+                }
+            }
+        }
+        return Intent.createChooser(
+            send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
+            appContext.getString(com.livebridge.hdr.R.string.share_choose_title),
+        )
+    }
 
     companion object {
         fun mimeOf(name: String): String = when (name.substringAfterLast('.', "").lowercase()) {

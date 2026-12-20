@@ -1,5 +1,6 @@
 package com.livebridge.hdr
 
+import android.content.Context
 import android.graphics.Bitmap
 import androidx.annotation.StringRes
 import com.livebridge.core.AssetReport
@@ -38,13 +39,15 @@ enum class GalleryFilter(@param:StringRes val labelRes: Int) {
     CONVERTIBLE(R.string.filter_convertible),
     LIVE(R.string.filter_live),
     HDR(R.string.filter_hdr),
+    SHARED(R.string.filter_shared),
     ;
 
-    fun matches(item: GalleryItem, settings: AppSettings): Boolean = when (this) {
+    fun matches(item: GalleryItem, settings: AppSettings, sharedKeys: Set<String> = emptySet()): Boolean = when (this) {
         ALL -> true
         CONVERTIBLE -> settings.targetFor(item.item) != null
         LIVE -> item.item.flavor.hasMotion
         HDR -> item.item.flavor.hasHdr
+        SHARED -> item.key in sharedKeys
     }
 }
 
@@ -96,6 +99,12 @@ class MainViewModel {
     private val _detail = MutableStateFlow(DetailState())
     val detail: StateFlow<DetailState> = _detail.asStateFlow()
 
+    /** 本次从系统分享菜单导入的 JPG；相册里「分享」筛选显示它们。 */
+    private val _sharedKeys = MutableStateFlow<Set<String>>(emptySet())
+    val sharedKeys: StateFlow<Set<String>> = _sharedKeys.asStateFlow()
+
+    private val scanDoneCallbacks = ArrayList<(List<GalleryItem>) -> Unit>()
+    private var lastScanAccess: GalleryAccess? = null
     private var scanJob: Job? = null
     /** 扫描进行中又来了新请求（比如用户改了授权范围）：记下来，扫完按新方式再扫一次。 */
     private var rescanAccess: GalleryAccess? = null
@@ -117,7 +126,9 @@ class MainViewModel {
         clearSelection()
     }
 
-    fun scan(access: GalleryAccess = GalleryAccess.FULL) {
+    fun scan(access: GalleryAccess = GalleryAccess.FULL, onDone: ((List<GalleryItem>) -> Unit)? = null) {
+        lastScanAccess = access
+        if (onDone != null) scanDoneCallbacks.add(onDone)
         if (_scanning.value) {
             rescanAccess = access
             return
@@ -126,8 +137,10 @@ class MainViewModel {
         _scanError.value = null
         _scanProgress.value = 0 to 0
         scanJob = scope.launch {
+            var scanned: List<GalleryItem>? = null
             try {
                 val result = repository.scan(access) { done, total -> _scanProgress.value = done to total }
+                scanned = result
                 _items.value = result
                 // 扫描后把已经不存在的选择丢掉
                 val keys = result.mapTo(HashSet()) { it.key }
@@ -137,12 +150,35 @@ class MainViewModel {
             } finally {
                 _scanning.value = false
                 _scanProgress.value = null
-                rescanAccess?.let { next ->
+                val next = rescanAccess
+                if (next != null) {
                     rescanAccess = null
                     scan(next)
+                } else if (scanDoneCallbacks.isNotEmpty()) {
+                    val callbacks = scanDoneCallbacks.toList()
+                    scanDoneCallbacks.clear()
+                    val snapshot = scanned ?: emptyList()
+                    callbacks.forEach { it(snapshot) }
                 }
             }
         }
+    }
+
+    /** 重新扫描最近一次使用的授权范围（补选配对视频后用）。 */
+    fun rescan() {
+        scan(lastScanAccess ?: GalleryAccess.IMPORT_ONLY)
+    }
+
+    /** 分享导入后切到「分享」筛选，并自动选中可转的那些（缺视频的实况不选，方便点开补选）。 */
+    fun showShared(keys: Set<String>) {
+        _sharedKeys.value = keys
+        _filter.value = GalleryFilter.SHARED
+        val current = settings.value
+        _selected.value = _items.value.filter { item ->
+            item.key in keys &&
+                current.targetFor(item.item) != null &&
+                !(item.item.flavor.isVivo && item.item.flavor.hasMotion && item.item.video == null)
+        }.mapTo(HashSet()) { it.key }
     }
 
     fun setFilter(filter: GalleryFilter) {
@@ -188,6 +224,7 @@ class MainViewModel {
                 if (!ConvertManager.state.value.running) {
                     File(appContext.cacheDir, "convert").deleteRecursively()
                 }
+                File(appContext.cacheDir, "live_preview").deleteRecursively()
                 ThumbnailLoader.clear()
             }
             clearSelection()
@@ -250,6 +287,11 @@ class MainViewModel {
 
     fun openOutput(output: OutputRef) {
         runCatching { appContext.startActivity(mediaOutput.viewIntent(output)) }
+    }
+
+    fun shareOutputs(outputs: List<OutputRef>, host: Context) {
+        if (outputs.isEmpty()) return
+        runCatching { host.startActivity(mediaOutput.shareIntent(outputs)) }
     }
 
     fun deleteHistory(entry: HistoryEntry, onFinished: (Boolean) -> Unit) {

@@ -4,9 +4,12 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
+import android.widget.Toast
 import android.widget.ImageView
 import androidx.activity.BackEventCompat
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -90,6 +93,8 @@ import com.livebridge.hdr.convert.ConvertManager
 import com.livebridge.hdr.convert.ConvertTask
 import com.livebridge.hdr.data.Direction
 import com.livebridge.hdr.data.GalleryItem
+import com.livebridge.hdr.data.ImportStore
+import com.livebridge.hdr.data.MediaImporter
 import com.livebridge.hdr.data.OutputRef
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -103,15 +108,39 @@ import java.util.Locale
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun DetailScreen(viewModel: MainViewModel, item: GalleryItem, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val detail by viewModel.detail.collectAsState()
     val settings by viewModel.settings.collectAsState()
     val queue by ConvertManager.state.collectAsState()
     val history by viewModel.history.collectAsState()
     val task = queue.tasks.lastOrNull { it.item.file.absolutePath == item.key }
     val target = settings.targetFor(item.item)
-    val output = history.firstOrNull { it.sourcePath == item.key && it.outputs.isNotEmpty() }?.outputs?.firstOrNull()
+    val outputs = history.firstOrNull { it.sourcePath == item.key && it.outputs.isNotEmpty() }?.outputs.orEmpty()
+    val output = outputs.firstOrNull()
 
-    LaunchedEffect(item.key) { viewModel.openDetail(item) }
+    LaunchedEffect(item.key, item.item.video?.absolutePath) { viewModel.openDetail(item) }
+
+    val imported = remember(item.key) {
+        item.key.startsWith(ImportStore.dir(context).absolutePath + File.separator)
+    }
+    val needsPairVideo = imported && item.item.video == null &&
+        item.item.flavor.isVivo && item.item.flavor.hasMotion
+    val pickVideo = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val jpg = item.item.file
+                val dest = File(jpg.parentFile, jpg.nameWithoutExtension + ".mp4")
+                val ok = dest.isFile || MediaImporter.importTo(context, uri, dest)
+                if (ok) {
+                    Toast.makeText(context, R.string.detail_picked_video, Toast.LENGTH_SHORT).show()
+                    viewModel.rescan()
+                } else {
+                    Toast.makeText(context, R.string.detail_pick_video_failed, Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
     val close = {
         viewModel.closeDetail()
         onBack()
@@ -243,8 +272,29 @@ fun DetailScreen(viewModel: MainViewModel, item: GalleryItem, onBack: () -> Unit
                             target = target,
                             task = task,
                             output = output,
+                            outputs = outputs,
                             onOpen = viewModel::openOutput,
+                            onShare = { outs -> viewModel.shareOutputs(outs, context) },
                         )
+                        if (needsPairVideo) {
+                            SectionCard(
+                                stringResource(R.string.detail_missing_video_title),
+                                R.drawable.ic_video,
+                            ) {
+                                Text(
+                                    stringResource(R.string.detail_missing_video_desc),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Spacer(Modifier.height(8.dp))
+                                OutlinedButton(
+                                    onClick = { pickVideo.launch(arrayOf("video/mp4")) },
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                ) {
+                                    Text(stringResource(R.string.detail_pick_video))
+                                }
+                            }
+                        }
                         if (target != null) {
                             CompatibilityCard(target)
                         }
@@ -295,13 +345,16 @@ private fun DetailPreview(detail: DetailState, previewHeight: Dp) {
     val simulated = detail.simulated
     val realHdr = simulated?.hdrGainmap
     val hdrLabel = stringResource(R.string.detail_hdr)
+    val liveState = rememberLivePhotoState(detail.item)
+    LaunchedEffect(current) { liveState?.stop() }
+    val livePlaying = liveState?.playing == true
 
     // 真实 HDR 只在窗口是 HDR 色彩模式时生效：硬件加速的 Canvas 才会自动套用增益图。
     // 离开详情页（或这张照片没有可挂的增益图）就恢复默认，免得相册页白白占用 HDR 资源。
     val activity = LocalContext.current.findActivity()
-    DisposableEffect(activity, realHdr) {
+    DisposableEffect(activity, realHdr, livePlaying) {
         activity?.window?.colorMode =
-            if (realHdr != null) ActivityInfo.COLOR_MODE_HDR else ActivityInfo.COLOR_MODE_DEFAULT
+            if (realHdr != null && !livePlaying) ActivityInfo.COLOR_MODE_HDR else ActivityInfo.COLOR_MODE_DEFAULT
         onDispose { activity?.window?.colorMode = ActivityInfo.COLOR_MODE_DEFAULT }
     }
 
@@ -313,43 +366,62 @@ private fun DetailPreview(detail: DetailState, previewHeight: Dp) {
                 .background(Color.Black),
         ) {
             HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
-                when (page) {
-                    0 -> {
-                        if (sdr != null) {
-                            Image(
-                                bitmap = sdr.asImageBitmap(),
-                                contentDescription = stringResource(R.string.detail_sdr),
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                        } else {
-                            Placeholder(stringResource(R.string.detail_loading))
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .then(
+                            if (liveState != null) {
+                                Modifier.livePhotoLongPress(
+                                    enabled = true,
+                                    onStart = liveState::pressStart,
+                                    onEnd = liveState::pressEnd,
+                                )
+                            } else {
+                                Modifier
+                            },
+                        ),
+                ) {
+                    when (page) {
+                        0 -> {
+                            if (sdr != null) {
+                                Image(
+                                    bitmap = sdr.asImageBitmap(),
+                                    contentDescription = stringResource(R.string.detail_sdr),
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            } else {
+                                Placeholder(stringResource(R.string.detail_loading))
+                            }
                         }
-                    }
 
-                    else -> {
-                        val hdr = simulated?.hdr
-                        when {
-                            hdr == null -> Placeholder(detail.previewError ?: stringResource(R.string.detail_loading))
-                            // 挂载了增益图：走官方文档的路径（ImageView + HDR 色彩模式的窗口）
-                            realHdr != null -> AndroidView(
-                                modifier = Modifier.fillMaxSize(),
-                                factory = { ctx -> ImageView(ctx).apply { scaleType = ImageView.ScaleType.FIT_CENTER } },
-                                update = { view ->
-                                    view.setImageBitmap(hdr)
-                                    view.contentDescription = hdrLabel
-                                },
-                            )
+                        else -> {
+                            val hdr = simulated?.hdr
+                            when {
+                                hdr == null -> Placeholder(detail.previewError ?: stringResource(R.string.detail_loading))
+                                // 挂载了增益图：走官方文档的路径（ImageView + HDR 色彩模式的窗口）
+                                realHdr != null -> AndroidView(
+                                    modifier = Modifier.fillMaxSize(),
+                                    factory = { ctx -> ImageView(ctx).apply { scaleType = ImageView.ScaleType.FIT_CENTER } },
+                                    update = { view ->
+                                        view.setImageBitmap(hdr)
+                                        view.contentDescription = hdrLabel
+                                    },
+                                )
 
-                            else -> Image(
-                                bitmap = hdr.asImageBitmap(),
-                                contentDescription = hdrLabel,
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier.fillMaxSize(),
-                            )
+                                else -> Image(
+                                    bitmap = hdr.asImageBitmap(),
+                                    contentDescription = hdrLabel,
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
                         }
                     }
                 }
+            }
+            liveState?.let { state ->
+                LivePhotoLayer(state = state, modifier = Modifier.fillMaxSize())
             }
         }
         SingleChoiceSegmentedButtonRow(
@@ -415,7 +487,9 @@ private fun SummaryCard(
     target: Target?,
     task: ConvertTask?,
     output: OutputRef?,
+    outputs: List<OutputRef>,
     onOpen: (OutputRef) -> Unit,
+    onShare: (List<OutputRef>) -> Unit,
 ) {
     SectionCard(stringResource(R.string.detail_section_summary), R.drawable.ic_convert) {
         InfoRow(stringResource(R.string.detail_what), report.flavor.label)
@@ -453,11 +527,21 @@ private fun SummaryCard(
                     }
                     if (output != null) {
                         Spacer(Modifier.height(6.dp))
-                        OutlinedButton(
-                            onClick = { onOpen(output) },
-                            modifier = Modifier.heightIn(min = 48.dp),
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Text(stringResource(R.string.detail_open))
+                            OutlinedButton(
+                                onClick = { onOpen(output) },
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            ) {
+                                Text(stringResource(R.string.detail_open))
+                            }
+                            OutlinedButton(
+                                onClick = { onShare(outputs.ifEmpty { listOf(output) }) },
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            ) {
+                                Text(stringResource(R.string.action_share))
+                            }
                         }
                     }
                 }

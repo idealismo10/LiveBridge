@@ -105,6 +105,7 @@ fun HistoryScreen(viewModel: MainViewModel) {
                     HistoryCard(
                         entry = entry,
                         onView = { viewing = entry },
+                        onShare = { viewModel.shareOutputs(entry.outputs, context) },
                         onDelete = { pendingDelete = entry },
                     )
                 }
@@ -193,7 +194,7 @@ fun HistoryScreen(viewModel: MainViewModel) {
 }
 
 @Composable
-private fun HistoryCard(entry: HistoryEntry, onView: () -> Unit, onDelete: () -> Unit) {
+private fun HistoryCard(entry: HistoryEntry, onView: () -> Unit, onShare: () -> Unit, onDelete: () -> Unit) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -250,6 +251,13 @@ private fun HistoryCard(entry: HistoryEntry, onView: () -> Unit, onDelete: () ->
                     style = MaterialTheme.typography.labelSmall,
                     modifier = Modifier.weight(1f),
                 )
+                TextButton(
+                    onClick = onShare,
+                    enabled = entry.outputs.isNotEmpty(),
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text(stringResource(R.string.action_share))
+                }
                 TextButton(
                     onClick = onView,
                     enabled = entry.outputs.isNotEmpty(),

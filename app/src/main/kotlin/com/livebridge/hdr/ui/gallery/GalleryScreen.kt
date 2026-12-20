@@ -116,6 +116,7 @@ fun GalleryScreen(viewModel: MainViewModel, onOpenDetail: (GalleryItem) -> Unit)
     val progress by viewModel.scanProgress.collectAsState()
     val error by viewModel.scanError.collectAsState()
     val filter by viewModel.filter.collectAsState()
+    val sharedKeys by viewModel.sharedKeys.collectAsState()
     val selected by viewModel.selected.collectAsState()
     val settings by viewModel.settings.collectAsState()
     val queue by ConvertManager.state.collectAsState()
@@ -318,8 +319,8 @@ fun GalleryScreen(viewModel: MainViewModel, onOpenDetail: (GalleryItem) -> Unit)
         return
     }
 
-    val visible = remember(items, filter, settings) {
-        settings.sort.sorted(items.filter { filter.matches(it, settings) })
+    val visible = remember(items, filter, settings, sharedKeys) {
+        settings.sort.sorted(items.filter { filter.matches(it, settings, sharedKeys) })
     }
     val selectedItems = remember(items, selected) { items.filter { it.key in selected } }
     val selectedConvertible = remember(selectedItems, settings) {
@@ -445,7 +446,12 @@ fun GalleryScreen(viewModel: MainViewModel, onOpenDetail: (GalleryItem) -> Unit)
                 )
             }
             DirectionSwitch(direction = direction, onChange = viewModel::setDirection)
-            FilterRow(current = filter, direction = direction, onSelect = viewModel::setFilter)
+            FilterRow(
+                current = filter,
+                direction = direction,
+                showShared = sharedKeys.isNotEmpty(),
+                onSelect = viewModel::setFilter,
+            )
             SortRow(current = settings.sort) { sort ->
                 viewModel.updateSettings { it.copy(sort = sort) }
             }
@@ -739,9 +745,17 @@ private fun DirectionSwitch(direction: Direction, onChange: (Direction) -> Unit)
 }
 
 @Composable
-private fun FilterRow(current: GalleryFilter, direction: Direction, onSelect: (GalleryFilter) -> Unit) {
+private fun FilterRow(
+    current: GalleryFilter,
+    direction: Direction,
+    showShared: Boolean,
+    onSelect: (GalleryFilter) -> Unit,
+) {
     // HDR 只能单向，反向时没有「HDR」这个筛选项
-    val filters = GalleryFilter.entries.filter { it != GalleryFilter.HDR || direction == Direction.VIVO_TO_STANDARD }
+    val filters = GalleryFilter.entries.filter {
+        (it != GalleryFilter.HDR || direction == Direction.VIVO_TO_STANDARD) &&
+            (it != GalleryFilter.SHARED || showShared)
+    }
     SingleChoiceSegmentedButtonRow(
         Modifier
             .fillMaxWidth()
