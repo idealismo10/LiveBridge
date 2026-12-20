@@ -1,0 +1,42 @@
+name: Publish GitHub release 2.1
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/publish-release-2.1.yml'
+      - 'docs/RELEASE_NOTES_2.1.md'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download the signed APK from the Gitee release
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 -o LiveBridge-2.1-release.apk \
+            "https://gitee.com/idealismo10/LiveBridge/releases/download/v2.1/LiveBridge-2.1-release.apk"
+          echo "07e160b3d2028fadb9f0d6a1605babd4cfb0502c1b481312a40835eef9bfe6d5  LiveBridge-2.1-release.apk" | sha256sum -c -
+          echo "07e160b3d2028fadb9f0d6a1605babd4cfb0502c1b481312a40835eef9bfe6d5  LiveBridge-2.1-release.apk" > LiveBridge-2.1-release.apk.sha256
+      - name: Create or update the GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if gh release view v2.1 >/dev/null 2>&1; then
+            gh release edit v2.1 \
+              --title "LiveBridge 2.1 · 实况互通" \
+              --notes-file docs/RELEASE_NOTES_2.1.md
+            gh release upload v2.1 LiveBridge-2.1-release.apk LiveBridge-2.1-release.apk.sha256 --clobber
+          else
+            gh release create v2.1 \
+              LiveBridge-2.1-release.apk LiveBridge-2.1-release.apk.sha256 \
+              --title "LiveBridge 2.1 · 实况互通" \
+              --notes-file docs/RELEASE_NOTES_2.1.md \
+              --verify-tag
+          fi
