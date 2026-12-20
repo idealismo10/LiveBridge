@@ -11,6 +11,8 @@ import com.livebridge.hdr.data.HistoryStore
 import com.livebridge.hdr.data.ConsentStore
 import com.livebridge.hdr.data.PermissionPrefs
 import com.livebridge.hdr.data.SettingsStore
+import com.livebridge.hdr.platform.CrashLogger
+import com.livebridge.hdr.platform.ShareDebug
 import com.livebridge.hdr.platform.ThumbnailLoader
 
 /**
@@ -44,6 +46,14 @@ class App : Application() {
         super.onCreate()
         // 崩溃日志：接管默认异常处理器，最前面装好，之后的崩溃都能落盘
         com.livebridge.hdr.platform.CrashLogger.install(this)
+        val crashes = CrashLogger.crashFiles(this)
+        ShareDebug.write(this, "App.onCreate crashFiles=${crashes.size}")
+        if (crashes.isNotEmpty()) {
+            ShareDebug.write(
+                this,
+                "latestCrash=" + CrashLogger.latestCrashText(this)?.take(1200)?.replace('\n', '|'),
+            )
+        }
         AppGraph.init(this)
         createNotificationChannel()
         com.livebridge.hdr.platform.AndroidDecodeCheck.install()

@@ -28,6 +28,7 @@ import com.livebridge.hdr.data.MediaImporter
 import com.livebridge.hdr.data.ShareInbox
 import com.livebridge.hdr.data.SharedMediaCompleter
 import com.livebridge.hdr.data.SharedMediaResolver
+import com.livebridge.hdr.platform.ShareDebug
 import com.livebridge.hdr.ui.consent.ConsentScreen
 import com.livebridge.hdr.ui.detail.DetailScreen
 import com.livebridge.hdr.ui.gallery.GalleryScreen
@@ -77,11 +78,18 @@ fun AppNavHost() {
     LaunchedEffect(sharedUris) {
         if (sharedUris.isEmpty()) return@LaunchedEffect
         val batch = sharedUris
+        ShareDebug.write(context, "share inbox batch=${batch.size} uris=$batch")
         tabName = AppTab.GALLERY.name
         detailKey = null
         scope.launch {
             val resolved = withContext(Dispatchers.IO) { SharedMediaResolver.resolve(context, batch) }
+            ShareDebug.write(context, "share resolved=${resolved.size} uris=$resolved")
             val result = MediaImporter.import(context, resolved)
+            ShareDebug.write(
+                context,
+                "share import imported=${result.imported} skipped=${result.skipped} failed=${result.failed} " +
+                    "files=${result.files.map { it.name }} message=${result.message}",
+            )
             if (result.imported == 0) {
                 Toast.makeText(
                     context,
@@ -110,6 +118,10 @@ fun AppNavHost() {
             } else {
                 viewModel.scan(access) { scanned ->
                     val keys = jpgPaths.filterTo(HashSet()) { path -> scanned.any { it.key == path } }
+                    ShareDebug.write(
+                        context,
+                        "share scan scanned=${scanned.size} matchedJpg=${keys.size} total=${jpgPaths.size}",
+                    )
                     if (keys.isNotEmpty()) {
                         scope.launch {
                             val copied = withContext(Dispatchers.IO) {

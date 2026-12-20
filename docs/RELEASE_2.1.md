@@ -12,7 +12,7 @@
 2.1（`versionCode = 11`、`versionName = "2.1"`）包含：
 
 1. **应用内分享**：详情页转换结果区和记录页每条记录新增「分享」；调用 Android 系统分享菜单分享转换输出。单文件用 `ACTION_SEND`，JPG + MP4 双文件用 `ACTION_SEND_MULTIPLE`；使用 MediaStore 输出 URI 和临时读权限，不需要 FileProvider 或新权限。悬浮小窗 / 分屏模式下改用新任务方式启动系统分享面板；若 1 秒内本应用窗口仍保有焦点（面板没有显示到前台），自动显示应用内分享面板兜底。全屏模式保持系统分享面板。
-2. **实况照片长按预览**：详情页预览区显示「长按预览实况」提示；按住约 0.4 秒开始播放，松手或手指移动被翻页器接管时停止。vivo 实况直接播放配对的 MP4；公版 Motion Photo / Ultra HDR Motion 用 core 的 `LiveBridge.extractVideoTo` 把内嵌视频流式提取到 `cache/live_preview/` 后播放。第二轮改用 **Google 官方 AndroidX Media3 / ExoPlayer**，视频渲染到 **TextureView**（不再使用 VideoView / SurfaceView）；准备、首帧、播放状态、错误写入应用专属外部目录 `Android/data/com.livebridge.hdr/files/live_preview.log`，3 秒内没有首帧会提示「视频没有渲染出画面」。退出详情、切换预览页或「清除记录和缓存」时释放/清理。
+2. **实况照片长按预览**：详情页预览区显示「长按预览实况」提示；按住约 0.4 秒开始播放，松手或手指移动被翻页器接管时停止。vivo 实况直接播放配对的 MP4；公版 Motion Photo / Ultra HDR Motion 用 core 的 `LiveBridge.extractVideoTo` 把内嵌视频流式提取到 `cache/live_preview/` 后播放。第二轮改用 **Google 官方 AndroidX Media3 / ExoPlayer**，视频渲染到 **TextureView**（不再使用 VideoView / SurfaceView）；首帧前 TextureView 保持透明、继续显示下面的 SDR / HDR 静态图（只显示加载圈），等视频尺寸已知并设置好比例变换后再开始播放，避免黑屏和首次播放瞬间拉伸；准备、首帧、播放状态、错误写入应用专属外部目录 `Android/data/com.livebridge.hdr/files/live_preview.log`，4 秒内没有首帧会提示「视频没有渲染出画面」。退出详情、切换预览页或「清除记录和缓存」时释放/清理。
 3. **系统分享菜单接收**：MainActivity 增加 `ACTION_SEND` / `ACTION_SEND_MULTIPLE`（`image/*`、`video/*`）intent-filter。用户从系统相册/文件管理分享 JPG / MP4 到本 App 时，文件在用户同意隐私政策且主界面就绪后导入到应用私有 `files/imported`。单文件先按同目录同名找配套文件（`SharedMediaResolver`，拿不到相对路径时全局查唯一命中）；MediaStore 找不到时再用 `SharedMediaCompleter` 在已扫描媒体库里按实况 ID 找回同名 MP4 复制到导入目录。导入后切到相册的「分享」筛选，显示本次分享的 JPG 并自动选中可转文件，直接进入转换界面。
 4. **补选实况视频**：单文件找不到配套文件时，详情页对导入的 vivo 实况 JPG 显示「补选实况视频」；用系统文件选择器选同名 MP4，通过 `MediaImporter.importTo` 复制到与 JPG 同目录同名的 `.mp4`（绕开 `ImportStore.allocate` 的冲突后缀），重新扫描并刷新详情。
 5. **细分转换目标（第二轮新增）**：保留方向开关；在「vivo → 公版」下方新增「公版目标」下拉：
@@ -23,6 +23,7 @@
    - Motion Photo 单文件（vivo 实况类，丢弃 HDR）。
    相册「可转」筛选、已选可转计数、批量转换、详情页「会转成 / 不能转原因 / 兼容提示」都按当前目标判断。
 6. **合规与同意**：隐私政策、用户协议和 App 内法务文本更新到 2.1（2026-12-20），补充系统分享接收、应用内分享、实况预览、导入缓存和新增的 Media3 / ExoPlayer 本地播放组件说明；同意版本 3 → 4，升级到 2.1 后需重新同意。2.1 没有新增权限（INTERNET 仍仅用于用户主动检查更新），新增第三方组件 AndroidX Media3 / ExoPlayer（用于本地播放实况，不统计、不联网），网络行为不变，仍可完全离线。
+7. **分享接收诊断（第二轮）**：系统分享进来时把 Intent、URI、配套解析、导入结果、扫描匹配和 `showShared` 的形态/目标/选中数量写入 `Android/data/com.livebridge.hdr/files/share_debug.log`；如果导入的照片在当前公版目标下都不能转，会弹出提示（已导入，但当前公版目标下不能转换）。这份日志用于排查「相册 → 应用」分享失效。
 
 ## 二、实现说明
 
@@ -38,7 +39,7 @@
 - `tools/g.sh :app:assembleDebug` / `:app:assembleRelease`：通过；release 为正式签名 + R8 + 资源压缩。
 - Manifest 权限：原有相册/通知/前台服务权限 + `INTERNET`（2.0.1 起，仅检查更新）；2.1 新增的 `image/*` / `video/*` 分享 intent-filter 和 `<queries>` 不涉及新权限。versionCode 11、versionName 2.1。
 - 第二轮 release APK：`/sdcard/Download/DSH-Go/LiveBridge-2.1-release.apk`（大小约 3.87 MB）
-  - SHA-256：`138e4908772c382c846d314588f629ded57f06cbf4f3bdb7d708646481a22271`
+  - SHA-256：`4a1c774f041355ce7a54204a53cd953d4924930d4cd464881bd09b68f72359cb`
 
 ### 已真机验证（第一轮）
 

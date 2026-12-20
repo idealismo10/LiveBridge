@@ -18,6 +18,11 @@ class MainActivity : ComponentActivity() {
         installSplashScreen()
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        ShareDebug.write(
+            this,
+            "MainActivity onCreate saved=${savedInstanceState != null} action=${intent?.action} " +
+                "type=${intent?.type} clip=${intent?.clipData?.itemCount}",
+        )
         if (savedInstanceState == null) submitShare(intent)
         setContent {
             LiveBridgeTheme {
@@ -29,6 +34,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        ShareDebug.write(this, "MainActivity onNewIntent action=${intent.action} type=${intent.type}")
         submitShare(intent)
     }
 
@@ -39,6 +45,11 @@ class MainActivity : ComponentActivity() {
 
     private fun submitShare(intent: Intent?) {
         val uris = extractShareUris(intent)
+        ShareDebug.write(
+            this,
+            "submitShare action=${intent?.action} type=${intent?.type} uris=${uris.size} " +
+                uris.joinToString(",") { it.toString() },
+        )
         if (uris.isNotEmpty()) ShareInbox.submit(uris)
     }
 

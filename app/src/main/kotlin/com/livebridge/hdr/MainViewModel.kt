@@ -194,11 +194,21 @@ class MainViewModel {
         _sharedKeys.value = keys
         _filter.value = GalleryFilter.SHARED
         val current = settings.value
-        _selected.value = _items.value.filter { item ->
-            item.key in keys &&
-                current.targetFor(item.item) != null &&
+        val sharedItems = _items.value.filter { it.key in keys }
+        _selected.value = sharedItems.filter { item ->
+            current.targetFor(item.item) != null &&
                 !(item.item.flavor.isVivo && item.item.flavor.hasMotion && item.item.video == null)
         }.mapTo(HashSet()) { it.key }
+        ShareDebug.write(
+            appContext,
+            "showShared direction=${current.direction} forwardTarget=${current.forwardTarget} " +
+                "items=${sharedItems.map { "${it.item.name}:${it.item.flavor}:skip=${it.item.skip}:" +
+                    "video=${it.item.video != null}:target=${current.targetFor(it.item)}" }} " +
+                "selected=${_selected.value.size}",
+        )
+        if (_selected.value.isEmpty() && sharedItems.isNotEmpty()) {
+            Toast.makeText(appContext, R.string.share_not_convertible_hint, Toast.LENGTH_LONG).show()
+        }
     }
 
     fun setFilter(filter: GalleryFilter) {

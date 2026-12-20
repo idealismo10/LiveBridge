@@ -108,6 +108,9 @@ class LivePhotoState(
         private set
     var errorMessage by mutableStateOf<String?>(null)
         private set
+    /** 视频首帧已经渲染到 TextureView；首帧之前继续显示静态图，避免黑屏。 */
+    var frameReady by mutableStateOf(false)
+        private set
 
     private var pressed = false
     private var job: Job? = null
@@ -119,6 +122,7 @@ class LivePhotoState(
     fun pressStart() {
         pressed = true
         errorMessage = null
+        frameReady = false
         LivePreviewLog.clear(context)
         LivePreviewLog.write(
             context,
@@ -149,18 +153,25 @@ class LivePhotoState(
     fun pressEnd() {
         pressed = false
         playing = false
+        frameReady = false
         LivePreviewLog.write(context, "pressEnd")
     }
 
     fun stop() {
         pressed = false
         playing = false
+        frameReady = false
+    }
+
+    fun markFrameReady() {
+        if (playing) frameReady = true
     }
 
     /** 播放器报错 / 首帧超时：回到静态图并显示原因。 */
     fun playbackFailed(message: String) {
         pressed = false
         playing = false
+        frameReady = false
         errorMessage = message
         Toast.makeText(context, context.getString(R.string.detail_live_failed) + "：" + message, Toast.LENGTH_LONG).show()
     }
@@ -168,6 +179,7 @@ class LivePhotoState(
     fun dispose() {
         pressed = false
         playing = false
+        frameReady = false
         job?.cancel()
         job = null
     }
@@ -232,8 +244,18 @@ fun LivePhotoLayer(state: LivePhotoState, modifier: Modifier = Modifier) {
                 file = file,
                 onFinished = { state.pressEnd() },
                 onError = { state.playbackFailed(it) },
+                onFirstFrame = state::markFrameReady,
                 modifier = Modifier.fillMaxSize(),
             )
+            if (!state.frameReady) {
+                CircularProgressIndicator(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .size(36.dp),
+                    color = Color.White,
+                    strokeWidth = 3.dp,
+                )
+            }
         } else {
             if (state.preparing) {
                 CircularProgressIndicator(
@@ -301,26 +323,32 @@ private fun LiveVideoPlayer(
     file: File,
     onFinished: () -> Unit,
     onError: (String) -> Unit,
+    onFirstFrame: () -> Unit,
     modifier: Modifier,
 ) {
     val context = LocalContext.current
     val currentOnFinished by rememberUpdatedState(onFinished)
     val currentOnError by rememberUpdatedState(onError)
+    val currentOnFirstFrame by rememberUpdatedState(onFirstFrame)
     val controller = remember(file) {
         LiveVideoController(
             context = context,
             file = file,
             onFinished = { currentOnFinished() },
             onError = { currentOnError(it) },
+            onFirstFrame = { currentOnFirstFrame() },
         )
     }
     DisposableEffect(controller) {
         onDispose { controller.release() }
     }
     AndroidView(
-        modifier = modifier.background(Color.Black),
+        // 不用黑色背景：首帧渲染出来之前保持透明，让下面的 SDR / HDR 静态图继续可见。
+        modifier = modifier,
         factory = { ctx ->
             AspectTextureView(ctx).apply {
+                isOpaque = false
+                setBackgroundColor(android.graphics.Color.TRANSPARENT)
                 surfaceTextureListener = controller
                 controller.bind(this)
             }
@@ -337,6 +365,7 @@ private class LiveVideoController(
     private val file: File,
     private val onFinished: () -> Unit,
     private val onError: (String) -> Unit,
+    private val onFirstFrame: () -> Unit,
 ) : TextureView.SurfaceTextureListener, Player.Listener {
 
     private val main = Handler(Looper.getMainLooper())
@@ -344,6 +373,8 @@ private class LiveVideoController(
     private var surface: Surface? = null
     private var player: ExoPlayer? = null
     private var ready = false
+    private var sizeKnown = false
+    private var playStarted = false
     private var rendered = false
     private var released = false
 
@@ -385,10 +416,8 @@ private class LiveVideoController(
     }
 
     override fun onSurfaceTextureUpdated(surfaceTexture: SurfaceTexture) {
-        if (!rendered && player != null && ready) {
-            rendered = true
-            main.removeCallbacks(frameTimeout)
-            LivePreviewLog.write(context, "first frame rendered (texture updated)")
+        if (!rendered && player != null && ready && playStarted) {
+            markRendered("texture updated")
         }
     }
 
@@ -404,11 +433,13 @@ private class LiveVideoController(
             p.addListener(this)
             p.setVideoSurface(surface)
             p.setMediaItem(MediaItem.fromUri(Uri.fromFile(file)))
-            p.playWhenReady = true
+            // 先等画面尺寸回来、把 TextureView 的变换矩阵设置好，再开始播放，
+            // 避免第一帧在矩阵生效前被拉伸（首次长按看到的一瞬间变形）。
+            p.playWhenReady = false
             p.prepare()
             main.removeCallbacks(frameTimeout)
             main.postDelayed(frameTimeout, FIRST_FRAME_TIMEOUT_MS)
-            LivePreviewLog.write(context, "ExoPlayer prepare() called, playWhenReady=true")
+            LivePreviewLog.write(context, "ExoPlayer prepare() called, waiting for video size")
         } catch (t: Throwable) {
             LivePreviewLog.write(context, "prepare exception: ${t.javaClass.simpleName}: ${t.message}")
             fail("视频准备失败（${t.javaClass.simpleName}）")
@@ -429,7 +460,10 @@ private class LiveVideoController(
             "onPlaybackStateChanged $name duration=${p?.duration} size=${p?.videoSize?.width}x${p?.videoSize?.height}",
         )
         when (playbackState) {
-            Player.STATE_READY -> ready = true
+            Player.STATE_READY -> {
+                ready = true
+                maybeStartPlayback()
+            }
             Player.STATE_ENDED -> {
                 main.removeCallbacks(frameTimeout)
                 if (!released) onFinished()
@@ -437,12 +471,29 @@ private class LiveVideoController(
         }
     }
 
-    override fun onRenderedFirstFrame() {
-        if (!rendered) {
-            rendered = true
-            main.removeCallbacks(frameTimeout)
-            LivePreviewLog.write(context, "first frame rendered (ExoPlayer onRenderedFirstFrame)")
+    private fun maybeStartPlayback() {
+        if (released || playStarted || !ready || !sizeKnown) return
+        val p = player ?: return
+        playStarted = true
+        // 让尺寸变换先走一次布局/绘制，再开播
+        view?.post {
+            if (released || player !== p) return@post
+            p.playWhenReady = true
+            p.play()
+            LivePreviewLog.write(context, "play() called isPlaying=${p.isPlaying}")
         }
+    }
+
+    override fun onRenderedFirstFrame() {
+        markRendered("ExoPlayer onRenderedFirstFrame")
+    }
+
+    private fun markRendered(source: String) {
+        if (rendered) return
+        rendered = true
+        main.removeCallbacks(frameTimeout)
+        LivePreviewLog.write(context, "first frame rendered ($source)")
+        if (!released) onFirstFrame()
     }
 
     override fun onVideoSizeChanged(videoSize: VideoSize) {
@@ -450,7 +501,11 @@ private class LiveVideoController(
             context,
             "onVideoSizeChanged ${videoSize.width}x${videoSize.height} rotation=${videoSize.unappliedRotationDegrees}",
         )
-        view?.setVideoSize(videoSize.width, videoSize.height)
+        if (videoSize.width > 0 && videoSize.height > 0) {
+            sizeKnown = true
+            view?.setVideoSize(videoSize.width, videoSize.height)
+            maybeStartPlayback()
+        }
     }
 
     override fun onPlayerError(error: PlaybackException) {
@@ -470,6 +525,8 @@ private class LiveVideoController(
         val p = player
         player = null
         ready = false
+        sizeKnown = false
+        playStarted = false
         rendered = false
         if (p != null) {
             runCatching { p.removeListener(this) }

@@ -44,6 +44,7 @@
     <string name="share_no_targets">没有找到可直接分享的应用，可以试试系统分享面板</string>
     <string name="share_open_system">使用系统分享面板</string>
     <string name="share_target_opened">已打开「%1$s」，收起小窗即可查看</string>
+    <string name="share_not_convertible_hint">已导入，但当前公版目标下不能转换；可在相册顶部切换「公版目标」或方向</string>
     <string name="share_import_failed">导入分享的文件失败</string>
     <string name="share_import_video_only">已导入 %1$d 个视频；未找到同名 JPG，请同时选择同名的 JPG 和 MP4</string>
     <string name="action_cancel">取消</string>

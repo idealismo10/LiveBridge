@@ -220,7 +220,8 @@ vivo XDR 只单向（vivo → 标准），不生成 vivo XDR；公版 Ultra HDR 
   SDR/HDR 两页全程黑屏；第二轮改用 **AndroidX Media3 / ExoPlayer 1.11.1 + TextureView**
   （视频画进视图层，不依赖独立 Surface），准备/首帧/状态/错误写
   `Android/data/com.livebridge.hdr/files/live_preview.log`，4 秒内没有首帧会在界面上提示错误；
-  **第二轮改动待用户复测**。
+  首帧前保持 TextureView 透明、继续显示静态图，等视频尺寸已知并设好比例变换后再开播（避免黑屏
+  和首次播放变形）；**预览已由用户确认可用，剩余只是约 0.2 秒启动延迟，可后续预热优化**。
 - **系统分享菜单接收**：MainActivity 增加 `ACTION_SEND` / `ACTION_SEND_MULTIPLE`
   （`image/*`、`video/*`）intent-filter；`ShareInbox` 暂存 URI，同意隐私政策后由 AppNavHost
   导入。`SharedMediaResolver` 按同目录同名找配套 JPG/MP4（无相对路径时全局唯一命中）；
@@ -232,6 +233,10 @@ vivo XDR 只单向（vivo → 标准），不生成 vivo XDR；公版 Ultra HDR 
 - **合规**：`PRIVACY.md`、`TERMS.md`、`strings_legal.xml` 更新到 2.1；同意版本 3 → 4
   （分享导入/应用内分享的说明）；第二轮补充 AndroidX Media3 / ExoPlayer 本地播放组件说明
   （2.1 尚未发布，同意版本保持 4）。`THIRD_PARTY.md` 与根目录 `NOTICE` 已同步 Media3。
+- **分享接收诊断（第二轮）**：MainActivity / AppNavHost / MainViewModel 把系统分享的 Intent、
+  URI、配套解析、导入结果、扫描匹配和 `showShared` 的形态/目标/选中数量写到
+  `Android/data/com.livebridge.hdr/files/share_debug.log`；当前公版目标下都不能转时弹提示。
+  用户复测发现第二轮安装后「相册 → 应用」分享失效，待看该日志定位（日志改动在最新构建中）。
 - **细分目标（第二轮）**：`AppSettings.forwardTarget`（`ForwardTarget` 枚举，持久化）；
   相册页「vivo → 公版」下新增「公版目标」下拉：自动 / 公版 Ultra HDR 实况单文件 /
   vivo 实况 + Ultra HDR 双文件 / 仅 Ultra HDR 静态图 / Motion Photo 单文件。
@@ -243,7 +248,7 @@ vivo XDR 只单向（vivo → 标准），不生成 vivo XDR；公版 Ultra HDR 
 - **验证**：
   - core 27 个测试全过（新增 `extractVideoToFile`、`convertVivoLiveHdrToVivoPairUltraHdr`、
     `vivoPairUltraHdrRequiresHdrAndVideo`）；debug/release 构建通过（第二轮 release 包
-    3.87 MB，SHA-256 `138e4908772c382c846d314588f629ded57f06cbf4f3bdb7d708646481a22271`）。
+    3.87 MB，SHA-256 `4a1c774f041355ce7a54204a53cd953d4924930d4cd464881bd09b68f72359cb`）。
   - 覆盖安装 2.1 成功；同意版本 4 的新同意页显示并接受。
   - vivo 相册分享一张动态照片到本 App：Toast「已导入 2 个文件」，自动切到「分享」筛选，
     该照片选中、底部显示「已选 1 张 · 可转 1 张 / 转换 1 张」。
