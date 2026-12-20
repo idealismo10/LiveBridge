@@ -17,7 +17,7 @@
 > 同意版本 3 → 4；系统相册分享导入已验证。用户第一次复测长按预览仍全黑、悬浮小窗分享面板
 > 仍在小窗后面；第二轮改用 Media3 / ExoPlayer + TextureView、系统分享改新任务启动（失败自动
 > 退回应用内面板），并新增「vivo 实况 + Ultra HDR 双文件」与细分公版目标；core 27 个测试通过，
-> release 构建通过，尚待用户第二批复测，`v2.1` 标签暂未打。
+> release 构建通过，`v2.1` 标签已于 2026-12-20 打在最终提交上并发布；用户复测长按预览可用（首次开播仍有轻微延迟/瞬间变形，暂时接受）、系统分享接收正常。
 > 一句话：把 vivo 老机型的实况照片和 XDR 照片转成国际标准格式（Motion Photo / Ultra HDR），让别的手机也能看。
 
 ## 1. 项目在哪
@@ -201,7 +201,7 @@ vivo XDR 只单向（vivo → 标准），不生成 vivo XDR；公版 Ultra HDR 
 ### 2.1（2026-12-20，应用内分享 + 实况长按预览 + 系统分享导入）
 
 - `versionCode = 11`、`versionName = "2.1"`；release 正式签名 + R8 构建通过，覆盖安装 2.0.1
-  （同签名）成功；`v2.1` 标签待用户第二批复测后再打。2.1 没有新增权限（INTERNET 仍仅检查更新）；
+  （同签名）成功；`v2.1` 标签已在 2026-12-20 打在最终提交上并发布。2.1 没有新增权限（INTERNET 仍仅检查更新）；
   第二轮新增第三方组件 AndroidX Media3 / ExoPlayer（Google 官方，仅本地播放实况，不统计、不联网）。
   签名已启用 **v2 + v3**（APK Signing Block 两者都有；minSdk 29 不需要 v1；v3.1 仅在密钥轮转时才有意义，
   v4 仅用于 adb 增量安装）；证书不变（SHA-256 `8582c4aa...d0367c`），可覆盖安装。最新 APK 21:31 已安装，
@@ -214,7 +214,7 @@ vivo XDR 只单向（vivo → 标准），不生成 vivo XDR；公版 Ultra HDR 
   本应用窗口仍保有焦点（面板没到前台），自动弹出应用内分享面板兜底（`ui/share/SharePanel.kt`，
   列出能接收文件的 App，点后直接启动目标）。启动与焦点状态写到
   `Android/data/com.livebridge.hdr/files/share_debug.log`，MainActivity 的焦点变化也记在那里。
-  **第一轮复测：全屏正常、悬浮小窗 chooser 在应用小窗后面；第二轮改动待用户复测。**
+  **第一轮复测：全屏正常、悬浮小窗 chooser 在应用小窗后面；第二轮改成新任务方式 + 应用内面板兜底，但用户未明确反馈悬浮小窗场景的最终表现（待补验）。**
 - **实况长按预览**：`ui/detail/LivePhotoPreview.kt` + `DetailScreen`；vivo 实况播放配对 MP4，
   公版 Motion Photo 用 core 新方法 `LiveBridge.extractVideoTo` 流式提取到
   `cache/live_preview/` 后播放；`livePhotoLongPress` 用 pointerInput 监听约 0.4 秒长按，
@@ -226,7 +226,7 @@ vivo XDR 只单向（vivo → 标准），不生成 vivo XDR；公版 Ultra HDR 
   首帧前保持 TextureView 透明、继续显示静态图，等视频尺寸已知并设好比例变换后再开播（避免黑屏
   和首次播放变形，视频尺寸 250ms 没回报时兜底直接开播）；**注意不要对 TextureView 调
   setBackgroundColor / setBackgroundDrawable（会抛 UnsupportedOperationException 闪退）**。用户已确认
-  Media3 预览可用，剩余只是约 0.2 秒启动延迟，可后续预热优化。
+  Media3 预览可用；首次开播仍有约 0.2 秒启动延迟和轻微瞬间变形，用户暂时接受，后续可预热优化。
 - **系统分享菜单接收**：MainActivity 增加 `ACTION_SEND` / `ACTION_SEND_MULTIPLE`
   （`image/*`、`video/*`）intent-filter；`ShareInbox` 暂存 URI，同意隐私政策后由 AppNavHost
   导入。`SharedMediaResolver` 按同目录同名找配套 JPG/MP4（无相对路径时全局唯一命中）；
@@ -264,11 +264,11 @@ vivo XDR 只单向（vivo → 标准），不生成 vivo XDR；公版 Ultra HDR 
   - **用户第一次复测（2026-12-20 晚）**：长按预览整个按住期间仍全黑（SDR/HDR 都是）；应用内分享
     全屏正常、悬浮小窗模式分享面板仍在应用小窗后面；系统相册分享接收用户确认没问题。
     以上黑屏/小窗问题第一轮未解决，`v2.1` 标签未打。
-- **待用户第二批复测（本轮改动）**：长按预览（Media3 + TextureView，vivo 与公版视频）；
-  悬浮小窗分享（系统面板是否显示，否则应出现应用内面板）；「vivo 实况 + Ultra HDR 双文件」
-  目标输出在 vivo 相册是否仍识别为实况、HDR 是否可见；其他子目标与「可转」计数。
+- **用户第二批复测 / 发布状态**：长按预览可用（Media3 + TextureView，首次开播仍有轻微延迟/变形，用户接受）；
+  相册 → 应用分享恢复正常（之前那次分享的是已转好的标准 Ultra HDR，导入成功但不自动选中）；
+  `v2.1` 已发布。悬浮小窗分享的第二轮实现、新双文件目标在 vivo 相册的实况/HDR 显示尚无明确反馈，保留为待补验。
 - **未验证**：「补选实况视频」缺视频场景、其他分享来源（微信/QQ/文件管理器）、Android 10 /
-  部分授权边界；新双文件目标在 vivo 相册的识别情况。详见 `docs/RELEASE_2.1.md`。
+  部分授权边界；悬浮小窗分享最终表现；新双文件目标在 vivo 相册的识别与 HDR 显示。详见 `docs/RELEASE_2.1.md`。
 
 ### 2.0.1（2026-12-20，排序 + 检查更新 + 离线模式 + 高级说明）
 

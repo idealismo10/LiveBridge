@@ -72,7 +72,7 @@
 
 ## 下载
 
-当前版本：**2.1**（versionCode 11，**开发中，尚未发布**；Releases 上的最新正式版本为 2.0.1）
+当前版本：**2.1**（versionCode 11，已发布）
 
 - GitHub Releases：<https://github.com/idealismo10/LiveBridge/releases>
 - Gitee Releases：<https://gitee.com/idealismo10/LiveBridge/releases>
