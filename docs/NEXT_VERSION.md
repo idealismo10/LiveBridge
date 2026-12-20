@@ -46,14 +46,16 @@
 2. **R8**：release 开启 `isMinifyEnabled` 和 `isShrinkResources`，
    规则在 `app/proguard-rules.pro`（忽略 core 桌面兜底用到的 `java.awt` / `javax.imageio`）。
    R8 mapping 在 `app/build/outputs/mapping/release/mapping.txt`，不要提交。
-3. **版本与联系邮箱**：`versionCode = 4`、`versionName = "1.1"`；
+3. **版本与联系邮箱**：`versionCode = 5`、`versionName = "1.1"`；
    隐私政策、用户协议、App 内法务文本同步为 1.1，联系邮箱填 `LengCOLD10@qq.com`。
    只是版本号和邮箱变化，没有新增权限或联网行为，`ConsentState.CURRENT_VERSION` 保持 1。
 4. **构建**：`tools/g.sh :app:assembleRelease` → `app/build/outputs/apk/release/app-release.apk`。
-5. **预测性返回手势**：详情页改用 `PredictiveBackHandler`；系统返回手势的进度驱动详情层
-   缩小 / 淡出，松手取消时用弹簧回弹，手势完成后才真正关闭；原来的 `Surface` 包装已移进详情页。
-   真机已确认松手后详情关闭并回到相册；但预览动画的截图被 DSH 的「正在看屏幕」悬浮层污染
-   （顶部提示条和屏幕边缘的薄荷色渐变），**缩放/淡出本身待关闭悬浮层后重新验证**。
+5. **预测性返回手势**：详情页用 `OnBackPressedCallback` 直接注册到 `OnBackPressedDispatcher`，
+   进度驱动详情层缩小 / 淡出，松手取消时用弹簧回弹，完成后关闭；原来的 `Surface` 包装已移进详情页。
+   诊断日志确认 `PredictiveBackHandler` 在这台手机上收不到返回事件（按返回会退出 App），
+   换成直接注册的 `OnBackPressedCallback` 后能收到返回并关闭详情页。
+   但系统 `settings get global enable_back_animation` 为 `0`（预测性返回动画关闭），
+   系统不会下发 progress，预览动画无法显示；应用无法修改该系统设置，需用户开启后再验证。
 6. **转换前兼容提示**：详情页在「会转成」下面显示「兼容提示」卡片，按目标格式提示
    Motion Photo / Ultra HDR / Ultra HDR 实况 / vivo 双文件在对方设备或聊天软件里可能的表现。
 7. **Baseline Profile**：新增 `capture` 构建类型（正式签名、不可调试、不跑 R8）用于真机采集；

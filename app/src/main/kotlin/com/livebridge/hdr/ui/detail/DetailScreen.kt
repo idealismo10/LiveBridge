@@ -5,7 +5,9 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
 import android.widget.ImageView
-import androidx.activity.compose.PredictiveBackHandler
+import androidx.activity.BackEventCompat
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -60,6 +62,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -88,7 +91,6 @@ import com.livebridge.hdr.convert.ConvertTask
 import com.livebridge.hdr.data.Direction
 import com.livebridge.hdr.data.GalleryItem
 import com.livebridge.hdr.data.OutputRef
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.Locale
@@ -116,15 +118,27 @@ fun DetailScreen(viewModel: MainViewModel, item: GalleryItem, onBack: () -> Unit
     // 预测性返回：系统手势的进度驱动详情层缩小、淡出，看到下面的相册；
     // 松手取消时回弹，手势完成后才真正关闭。
     var backProgress by remember { mutableFloatStateOf(0f) }
-    PredictiveBackHandler(enabled = true) { progressFlow ->
-        try {
-            progressFlow.collect { event -> backProgress = event.progress }
-            backProgress = 1f
-            close()
-        } catch (e: CancellationException) {
-            backProgress = 0f
-            throw e
+    val currentClose by rememberUpdatedState(close)
+    val backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+    DisposableEffect(backDispatcher) {
+        val callback = object : OnBackPressedCallback(true) {
+            override fun handleOnBackStarted(backEvent: BackEventCompat) = Unit
+
+            override fun handleOnBackProgressed(backEvent: BackEventCompat) {
+                backProgress = backEvent.progress
+            }
+
+            override fun handleOnBackPressed() {
+                backProgress = 1f
+                currentClose()
+            }
+
+            override fun handleOnBackCancelled() {
+                backProgress = 0f
+            }
         }
+        backDispatcher?.addCallback(callback)
+        onDispose { callback.remove() }
     }
     val visualProgress by animateFloatAsState(
         targetValue = backProgress,
