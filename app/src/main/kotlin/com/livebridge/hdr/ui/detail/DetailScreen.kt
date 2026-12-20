@@ -91,6 +91,7 @@ import com.livebridge.hdr.convert.ConvertTask
 import com.livebridge.hdr.data.Direction
 import com.livebridge.hdr.data.GalleryItem
 import com.livebridge.hdr.data.OutputRef
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.Locale
@@ -117,35 +118,47 @@ fun DetailScreen(viewModel: MainViewModel, item: GalleryItem, onBack: () -> Unit
     }
     // 预测性返回：系统手势的进度驱动详情层缩小、淡出，看到下面的相册；
     // 松手取消时回弹，手势完成后才真正关闭。
-    var backProgress by remember { mutableFloatStateOf(0f) }
+    var gestureProgress by remember { mutableFloatStateOf(0f) }
+    var closing by remember { mutableStateOf(false) }
     val currentClose by rememberUpdatedState(close)
     val backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
     DisposableEffect(backDispatcher) {
         val callback = object : OnBackPressedCallback(true) {
-            override fun handleOnBackStarted(backEvent: BackEventCompat) = Unit
+            override fun handleOnBackStarted(backEvent: BackEventCompat) {
+                if (!closing) gestureProgress = 0f
+            }
 
             override fun handleOnBackProgressed(backEvent: BackEventCompat) {
-                backProgress = backEvent.progress
+                if (!closing) gestureProgress = backEvent.progress
             }
 
             override fun handleOnBackPressed() {
-                backProgress = 1f
-                currentClose()
+                if (!closing) closing = true else currentClose()
             }
 
             override fun handleOnBackCancelled() {
-                backProgress = 0f
+                if (!closing) gestureProgress = 0f
             }
         }
         backDispatcher?.addCallback(callback)
         onDispose { callback.remove() }
     }
+    // 不支持预测性进度（或从工具栏返回）时，也播放一段收尾过渡再关闭。
+    LaunchedEffect(closing) {
+        if (closing) {
+            delay(180)
+            currentClose()
+        }
+    }
     val visualProgress by animateFloatAsState(
-        targetValue = backProgress,
-        animationSpec = if (backProgress == 0f) {
-            spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
-        } else {
-            tween(durationMillis = 0)
+        targetValue = if (closing) 1f else gestureProgress,
+        animationSpec = when {
+            closing -> tween(durationMillis = 180)
+            gestureProgress == 0f -> spring(
+                dampingRatio = Spring.DampingRatioNoBouncy,
+                stiffness = Spring.StiffnessMediumLow,
+            )
+            else -> tween(durationMillis = 0)
         },
         label = "DetailBackProgress",
     )
@@ -166,7 +179,7 @@ fun DetailScreen(viewModel: MainViewModel, item: GalleryItem, onBack: () -> Unit
             TopAppBar(
                 title = { Text(item.item.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = {
-                    IconButton(onClick = close) {
+                    IconButton(onClick = { if (!closing) closing = true else currentClose() }) {
                         Icon(
                             painterResource(R.drawable.ic_arrow_back),
                             contentDescription = stringResource(R.string.action_back),

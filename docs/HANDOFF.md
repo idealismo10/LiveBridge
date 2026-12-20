@@ -111,7 +111,7 @@ HDR 只单向（vivo → 标准），这是用户要求。
 
 ### 1.1（2026-12-20，正式签名 + R8 + 预测性返回 + 兼容提示 + Baseline Profile）
 
-- `versionCode = 5`、`versionName = "1.1"`；release 开启 R8 混淆和资源压缩，规则在
+- `versionCode = 7`、`versionName = "1.1"`；release 开启 R8 混淆和资源压缩，规则在
   `app/proguard-rules.pro`（忽略 core 桌面兜底用到的 `java.awt` / `javax.imageio`）。
 - 使用独立正式签名密钥（RSA 4096，PKCS12，别名 `livebridge`），
   证书 SHA-256 `8582c4aa90728fdaf9f76612fd91da41aae13ddbf95a596f6250d50c02d0367c`。
@@ -120,17 +120,14 @@ HDR 只单向（vivo → 标准），这是用户要求。
   没有新增权限或联网行为，`ConsentState.CURRENT_VERSION` 保持 1。
 - 顺手修了 release lint 报的备份规则：只 include `sharedpref` 时，file 域本来就不会备份，
   删掉了 9 条不合法（路径不在 include 内）的 exclude。
-- 预测性返回：详情页用 `OnBackPressedCallback` 直接挂在 `OnBackPressedDispatcher` 上
-  （`handleOnBackStarted/Progressed/Cancelled/Pressed`），返回手势进度驱动详情层缩小/淡出，
-  取消时弹簧回弹，完成后才关闭；原来的 `Surface` 包装从 `AppNavHost` 移进了 `DetailScreen`。
-  起初用的 `PredictiveBackHandler` 在这台手机上收不到返回事件（诊断日志只有 composed，
-  按返回会把整个 App 退到上一个任务）；换成直接注册的 `OnBackPressedCallback` 后能收到
-  `handleOnBackPressed`（诊断日志 raw-pressed），详情页能正常关闭。
-  **预测性预览仍受系统开关影响**：真机上 `settings get global enable_back_animation` 是 `0`，
-  系统预测性返回动画/进度被关掉了；这种情况下系统只给最终的返回事件，不给 progress，
-  任何 App 都不会显示预览。应用改不了这个系统设置，需用户在系统/开发者选项里开启
-  「预测性返回动画 / 可预测式返回」（如果有）后再验证缩放淡出。用户已说明「验证统一交由我做」，
-  新版最终的预览验证由用户完成。
+- 预测性返回：最终实现是 `OnBackPressedCallback`（注册到 `OnBackPressedDispatcher`，
+  API 29+ 通用），覆盖 started/progressed/cancelled/pressed；进度驱动详情层缩小/淡出，
+  取消时弹簧回弹；拿不到 progress 或按下返回后先播 180ms 收尾过渡再关闭，不再退出应用。
+  原来的 `Surface` 包装从 `AppNavHost` 移进了 `DetailScreen`。
+  走过的弯路：`PredictiveBackHandler` 和直接注册平台 `OnBackAnimationCallback`
+  在这种环境下都收不到回调（诊断日志只显示已注册，没有 started/progressed，按返回会退出 App）；
+  `OnBackPressedCallback` 至少能收到最终返回。用户后来确认其设备更新系统后实际支持预测性返回手势，
+  因此最终保留 `OnBackPressedCallback`，由系统更新后的进度事件驱动动画；待用户验证跟手效果。
 - 兼容提示：详情页「会转成」下面新增「兼容提示」卡片，按 Motion Photo / Ultra HDR /
   Ultra HDR 实况 / vivo 双文件分别提示对方设备或聊天软件可能的表现。
 - Baseline Profile：`app/src/main/baseline-prof.txt` 是从真机采集的 1060 条
@@ -144,12 +141,12 @@ HDR 只单向（vivo → 标准），这是用户要求。
   输出 `DCIM/LiveBridge/IMG_20250721_132907_HDR_MP.jpg`（9.6 MB）；
   切到 HDR 效果预览正常；设置页显示「版本 1.1」、崩溃日志 0 份。
   versionCode 4 时冷启动 `am start -W` 为 314ms，首轮扫描仍是 1309 / 671；
-  详情页能看到兼容提示卡片。versionCode 5 只改了详情页返回回调和版本号，
+  详情页能看到兼容提示卡片。versionCode 5/6/7 只改了详情页返回回调和版本号，
   返回/预览与全套回归由用户统一验证。
 - 正式签名与 1.0 的 debug 签名不同，已经装了 debug 版的手机需要先卸载再安装 1.1。
 - 1.1 的 release APK 另存为 `/sdcard/Download/DSH-Go/LiveBridge-1.1-release.apk`，
   交接文档在 `/sdcard/Download/DSH-Go/LiveBridge-1.1-交接/`。
-- 之前只含签名/R8 的中间 1.1（versionCode 3）和 versionCode 4 都已被 versionCode 5 取代，
+- 之前只含签名/R8 的中间 1.1（versionCode 3）和 versionCode 4/5/6 都已被 versionCode 7 取代，
   `v1.1` 标签已更新到最终提交。
 - 用户没选的候选功能（局域网互传、一镜到底、系统照片选择器、iPhone 实况、
   传输中断续传和校验、应用商店上架）排进 2.0，难度评估见 `docs/NEXT_VERSION.md`。

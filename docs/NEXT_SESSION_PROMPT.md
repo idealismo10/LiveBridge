@@ -26,11 +26,10 @@
 2. 2.0 候选功能等用户从 `docs/NEXT_VERSION.md` 的难度表里挑选（局域网互传草稿在 `/root/workspace/tmp/share-draft/`，没进 git、没编译过）。
 3. 正式签名密钥备份在 `/sdcard/Download/DSH-Go/LiveBridge-signing/`，`signing.properties` 不入库；
    release 包是 `app/build/outputs/apk/release/app-release.apk`。正式签名与 1.0 debug 不同，装过 debug 版要先卸载。
-4. 1.1 最终包的 `versionCode = 5`；`v1.1` 标签指向包含所选功能的最终提交。
-5. 预测性返回：`PredictiveBackHandler` 在这台手机上收不到返回事件，已改用直接注册的
-   `OnBackPressedCallback`（能正常关闭详情页）。但系统 `enable_back_animation=0`，
-   没有 progress，预览动画要等用户开启系统预测性返回动画后由用户验证；
-   用户已要求验证统一交由用户做。
+4. 1.1 最终包的 `versionCode = 7`；`v1.1` 标签指向包含所选功能的最终提交。
+5. 预测性返回：最终用 `OnBackPressedCallback`，能接住返回并关闭详情；有收尾过渡，
+   系统支持时会由 progress 驱动缩放/淡出。用户确认设备更新系统后支持预测性返回手势，
+   之前的"系统不支持"判断是错的；用户已要求验证统一交由用户做。
 
 ## 规则
 
