@@ -73,12 +73,12 @@
 
 ## 下载
 
-当前版本：**2.2**（versionCode 12，**开发中，尚未发布**；Releases 上的最新正式版本为 2.1）
+当前版本：**2.2**（versionCode 12，已发布）
 
 - GitHub Releases：<https://github.com/idealismo10/LiveBridge/releases>
 - Gitee Releases：<https://gitee.com/idealismo10/LiveBridge/releases>
 
-2.2 发布后 APK 文件名为 `LiveBridge-2.2-release.apk`。2.2 仅调整相册页顶部菜单（默认收起、可展开），没有新增权限或改变信息处理方式，同意版本保持 4；已安装 2.1 的用户可以直接覆盖安装。升级到 2.1 时需要重新同意更新后的隐私政策和用户协议（同意版本 3 → 4）；如果之前安装过 1.0 的 debug 包，需要先卸载。
+2.2 的 APK 文件名为 `LiveBridge-2.2-release.apk`。2.2 仅调整相册页顶部菜单（默认收起、可展开），没有新增权限或改变信息处理方式，同意版本保持 4；已安装 2.1 的用户可以直接覆盖安装。升级到 2.1 时需要重新同意更新后的隐私政策和用户协议（同意版本 3 → 4）；如果之前安装过 1.0 的 debug 包，需要先卸载。
 
 应用目前还没有提交到各手机应用商店，请从上面的 Releases 页面下载。应用商店上架材料见 [`docs/STORE_LISTING.md`](docs/STORE_LISTING.md)。
 
