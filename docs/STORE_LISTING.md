@@ -125,7 +125,7 @@ vivo 实况照片和 XDR 照片本地转成 Motion Photo / Ultra HDR；支持系
 ### 法务与隐私合规
 
 - [x] `docs/PRIVACY.md`、`docs/TERMS.md`、`app/src/main/res/values/strings_legal.xml` 三处文本同步：版本 2.0、更新日期 2026-12-20；隐私政策中的权限列表和第三方组件（SharedViewKit）描述与实际实现一致。
-- [ ] 隐私政策 / 用户协议链接公开可访问（GitHub 和 Gitee 镜像均可打开），确认分支 `main` 和路径 `docs/PRIVACY.md`、`docs/TERMS.md` 正确。
+- [x] 隐私政策 / 用户协议链接公开可访问（GitHub 和 Gitee 镜像的 raw 内容均已确认是 2.0 版本），分支 `main` 和路径 `docs/PRIVACY.md`、`docs/TERMS.md` 正确。
 - [ ] 各商店隐私合规表单按实际填写：无账号、无广告、不收集或上传个人信息、无网络权限、照片和视频仅在本地处理、崩溃日志仅本地保存、未接入第三方统计 / 广告 / 数据分析 SDK；SharedViewKit 仅用于本地页面转场，不收集数据。
 - [x] 第三方许可与署名：根目录 `NOTICE` 已添加 SharedViewKit 署名，保留其许可和声明文件；详见 `docs/THIRD_PARTY.md`。
 - [ ] 软著、APP 备案 / ICP 备案等资质按各商店和监管要求确认并办理（需用户操作）。
