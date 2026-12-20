@@ -122,6 +122,9 @@ HDR 只单向（vivo → 标准），这是用户要求。
   删掉了 9 条不合法（路径不在 include 内）的 exclude。
 - 预测性返回：详情页改用 `PredictiveBackHandler`，返回手势驱动详情层缩小/淡出，取消时弹簧回弹，
   完成后才关闭；原来的 `Surface` 包装从 `AppNavHost` 移进了 `DetailScreen`，缩放时才能露出下层相册。
+  **视觉验证待重做**：之前截的手势进行中画面被 DSH 的「正在看屏幕」悬浮层
+  （顶部提示条和屏幕四周的薄荷色渐变）盖住了边缘，不能证明应用内缩放/淡出是否生效；
+  目前只确认了返回松手后详情页会关闭并回到相册。需要先关掉该悬浮层再重新截图验证。
 - 兼容提示：详情页「会转成」下面新增「兼容提示」卡片，按 Motion Photo / Ultra HDR /
   Ultra HDR 实况 / vivo 双文件分别提示对方设备或聊天软件可能的表现。
 - Baseline Profile：`app/src/main/baseline-prof.txt` 是从真机采集的 1060 条
@@ -135,7 +138,7 @@ HDR 只单向（vivo → 标准），这是用户要求。
   输出 `DCIM/LiveBridge/IMG_20250721_132907_HDR_MP.jpg`（9.6 MB）；
   切到 HDR 效果预览正常；设置页显示「版本 1.1」、崩溃日志 0 份。
   最终 1.1 包（versionCode 4）冷启动 `am start -W` 为 314ms，首轮扫描仍是 1309 / 671；
-  详情页能看到兼容提示卡片；边缘返回手势进行中截图确认详情层缩小、下层内容露出，松手后回到相册。
+  详情页能看到兼容提示卡片；边缘返回手势松手后回到相册（预览动画待重验，见上）。
 - 正式签名与 1.0 的 debug 签名不同，已经装了 debug 版的手机需要先卸载再安装 1.1。
 - 1.1 的 release APK 另存为 `/sdcard/Download/DSH-Go/LiveBridge-1.1-release.apk`，
   交接文档在 `/sdcard/Download/DSH-Go/LiveBridge-1.1-交接/`。

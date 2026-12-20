@@ -27,6 +27,8 @@
 3. 正式签名密钥备份在 `/sdcard/Download/DSH-Go/LiveBridge-signing/`，`signing.properties` 不入库；
    release 包是 `app/build/outputs/apk/release/app-release.apk`。正式签名与 1.0 debug 不同，装过 debug 版要先卸载。
 4. 1.1 最终包的 `versionCode = 4`；`v1.1` 标签指向包含所选功能的最终提交。
+5. 预测性返回的**预览动画**验证未完成：截图被 DSH「正在看屏幕」悬浮层盖住，
+   只有“松手后回到相册”确认过；重验前先让用户关掉该悬浮层。
 
 ## 规则
 
