@@ -9,6 +9,11 @@
     <string name="settings_clear_records_desc">会清除转换记录、未完成的转换任务、扫描缓存和临时文件；不会删除你的照片和已经输出的文件。</string>
     <string name="settings_clear_records_confirm">清除</string>
     <string name="settings_cleared_toast">已清除记录和缓存</string>
+    <string name="settings_clear_imports">清除导入的文件</string>
+    <string name="settings_clear_imports_title">清除导入的文件？</string>
+    <string name="settings_clear_imports_desc">会删除通过系统选择器导入到 App 内的照片和视频副本；不影响相册里的原件和已经转换的输出文件。</string>
+    <string name="settings_clear_imports_confirm">清除</string>
+    <string name="settings_cleared_imports_toast">已清除导入的文件</string>
     <string name="settings_system_permissions">去系统权限设置</string>
     <string name="settings_open_failed">无法打开系统设置</string>
     <string name="settings_withdraw_consent">撤回同意</string>

@@ -38,6 +38,13 @@
             </intent-filter>
         </activity>
 
+        <!-- 详情页独立 Activity：一镜到底需要 Activity 之间的转场（不支持时普通跳转） -->
+        <activity
+            android:name=".ui.detail.DetailActivity"
+            android:exported="false"
+            android:resizeableActivity="true"
+            android:windowSoftInputMode="adjustResize" />
+
         <service
             android:name=".convert.ConvertService"
             android:exported="false"

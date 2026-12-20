@@ -4,3 +4,8 @@ Copyright 2026 idealismo10
 This product includes software developed by idealismo10.
 Project: https://github.com/idealismo10/LiveBridge
 Mirror:  https://gitee.com/idealismo10/LiveBridge
+
+This product includes SharedViewKit (金标联盟 / ITGSA), a closed-source SDK.
+SharedViewKit is used only for local in-app page transitions on supported devices.
+Its copyright notice and license terms belong to its respective rights holders;
+see the license and notice files distributed with the SDK and its release notes.

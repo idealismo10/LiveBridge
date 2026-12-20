@@ -156,14 +156,15 @@ class ScanCache(context: Context) {
             onProgress: (done: Int, total: Int) -> Unit,
             prune: Boolean = true,
         ): List<ScanItem> = withContext(Dispatchers.IO) {
+                // 配对只在同一目录内进行：把相机目录和导入目录合并扫描时，同名 base 不会跨目录配错。
                 val videoByBase = HashMap<String, File>()
-                mp4s.forEach { videoByBase[it.nameWithoutExtension] = it }
+                mp4s.forEach { videoByBase[pairKey(it)] = it }
                 cache.warmUp()
                 val total = jpgs.size
                 val done = AtomicInteger(0)
                 val probed = ConcurrentHashMap.newKeySet<String>()
                 val one: (File) -> ScanItem = { jpg ->
-                    val video = videoByBase[jpg.nameWithoutExtension]
+                    val video = videoByBase[pairKey(jpg)]
                     val c = cache.lookupLoaded(jpg, video)
                     // 能不能复用只看「识别时有没有配上视频」这一项（缓存里记着）。
                     // 不能只看 flavor 带不带「实况」：没配到视频时也能从尾块认出实况，但 skip 会是「不是实况照片」，
@@ -190,6 +191,9 @@ class ScanCache(context: Context) {
                 cache.store(out, probed, prune)
                 out
             }
+
+        private fun pairKey(file: File): String =
+            (file.parentFile?.absolutePath ?: "") + "\u0000" + file.nameWithoutExtension
 
         /**
          * 识别一张没命中缓存的照片。

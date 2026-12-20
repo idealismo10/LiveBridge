@@ -24,7 +24,7 @@ data class ConsentState(
     val acceptedCurrent: Boolean get() = decided && accepted && version >= CURRENT_VERSION
 
     companion object {
-        const val CURRENT_VERSION = 1
+        const val CURRENT_VERSION = 2
     }
 }
 

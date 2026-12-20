@@ -5,10 +5,13 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.graphics.Rect
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -40,6 +43,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
@@ -52,11 +56,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -64,8 +70,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
@@ -87,8 +98,11 @@ import com.livebridge.hdr.convert.QueueState
 import com.livebridge.hdr.data.Direction
 import com.livebridge.hdr.data.GalleryAccess
 import com.livebridge.hdr.data.GalleryItem
+import com.livebridge.hdr.data.MediaImporter
 import com.livebridge.hdr.platform.ThumbnailLoader
+import com.livebridge.hdr.ui.detail.DetailTransition
 import com.livebridge.hdr.ui.theme.expressiveBlobShape
+import kotlinx.coroutines.launch
 
 /**
  * 相册页：扫描 → 选方向 → 筛选 → 多选 → 转换。
@@ -99,7 +113,7 @@ import com.livebridge.hdr.ui.theme.expressiveBlobShape
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun GalleryScreen(viewModel: MainViewModel, onOpenDetail: (GalleryItem) -> Unit) {
+fun GalleryScreen(viewModel: MainViewModel) {
     val context = LocalContext.current
     val items by viewModel.items.collectAsState()
     val scanning by viewModel.scanning.collectAsState()
@@ -111,6 +125,9 @@ fun GalleryScreen(viewModel: MainViewModel, onOpenDetail: (GalleryItem) -> Unit)
     val queue by ConvertManager.state.collectAsState()
     val interrupted by ConvertManager.interrupted.collectAsState()
     val direction = settings.direction
+    val density = LocalDensity.current
+    val radiusPx = remember(density) { with(density) { 12.dp.toPx() } }
+    val backgroundArgb = MaterialTheme.colorScheme.background.toArgb()
 
     val imagePermission = GalleryPermission.imagePermission
     val videoPermission = GalleryPermission.videoPermission
@@ -123,6 +140,75 @@ fun GalleryScreen(viewModel: MainViewModel, onOpenDetail: (GalleryItem) -> Unit)
     var hasVideo by remember { mutableStateOf(GalleryPermission.hasVideo(context)) }
     var showImageDialog by remember { mutableStateOf(false) }
     var showVideoDialog by remember { mutableStateOf(false) }
+    var showImportChooser by remember { mutableStateOf(false) }
+    var importing by remember { mutableStateOf(false) }
+    var importProgress by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    val scope = rememberCoroutineScope()
+
+    fun currentScanAccess(): GalleryAccess = when (access) {
+        PhotoAccess.FULL -> GalleryAccess.FULL
+        PhotoAccess.PARTIAL -> GalleryAccess.PARTIAL
+        PhotoAccess.NONE -> GalleryAccess.IMPORT_ONLY
+    }
+
+    fun beginImport(uris: List<Uri>) {
+        if (uris.isEmpty() || importing) return
+        scope.launch {
+            importing = true
+            importProgress = 0 to uris.size
+            val result = runCatching {
+                MediaImporter.import(context, uris) { done, total ->
+                    scope.launch {
+                        importProgress = done to total
+                    }
+                }
+            }.getOrNull()
+            importing = false
+            importProgress = null
+            if (result == null) {
+                Toast.makeText(context, R.string.import_failed_toast, Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            val text = buildString {
+                if (result.imported > 0) {
+                    append(context.getString(R.string.import_done, result.imported))
+                } else {
+                    append(result.message ?: context.getString(R.string.import_failed_toast))
+                }
+                if (result.failed > 0 && result.imported > 0) {
+                    append(" · ")
+                    append(context.getString(R.string.import_failed_some, result.failed))
+                }
+                if (result.skipped > 0) {
+                    append(" · ")
+                    append(context.getString(R.string.import_skipped_some, result.skipped))
+                }
+            }
+            Toast.makeText(context, text, Toast.LENGTH_LONG).show()
+            if (result.imported > 0) {
+                viewModel.scan(currentScanAccess())
+            }
+        }
+    }
+
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickMultipleVisualMedia(),
+    ) { uris -> beginImport(uris) }
+
+    val documentLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments(),
+    ) { uris -> beginImport(uris) }
+
+    fun launchPhotoPicker() {
+        runCatching {
+            photoPickerLauncher.launch(
+                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo),
+            )
+        }.onFailure {
+            // 没有系统照片选择器时退回系统文件选择器，同样不需要相册权限
+            documentLauncher.launch(arrayOf("*/*"))
+        }
+    }
 
     // 回到前台重新核对权限（用户可能去系统设置里改了授权）；已授权就清掉冷却记录
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
@@ -190,17 +276,16 @@ fun GalleryScreen(viewModel: MainViewModel, onOpenDetail: (GalleryItem) -> Unit)
     // access 从 NONE 变成 FULL/PARTIAL 时扫一次；冷启动已授权的话首帧后再扫。
     // 切页签会重新进入组合，所以交给 ViewModel 记住「这种授权方式已经自动扫过」。
     LaunchedEffect(access) {
-        if (access != PhotoAccess.NONE) {
-            withFrameNanos { }
-            viewModel.scanOnFirstFrame(if (access == PhotoAccess.PARTIAL) GalleryAccess.PARTIAL else GalleryAccess.FULL)
-        }
+        withFrameNanos { }
+        viewModel.scanOnFirstFrame(currentScanAccess())
     }
 
-    if (access == PhotoAccess.NONE) {
+    if (access == PhotoAccess.NONE && items.isEmpty()) {
         PermissionIntro(
             canAsk = canAskImage,
             onGrant = { showImageDialog = true },
             onOpenSettings = { openAppSettings(context) },
+            onImport = { showImportChooser = true },
         )
         if (showImageDialog) {
             AlertDialog(
@@ -221,6 +306,19 @@ fun GalleryScreen(viewModel: MainViewModel, onOpenDetail: (GalleryItem) -> Unit)
                         onClick = { showImageDialog = false },
                         modifier = Modifier.heightIn(min = 48.dp),
                     ) { Text(stringResource(R.string.cancel)) }
+                },
+            )
+        }
+        if (showImportChooser) {
+            ImportChoiceDialog(
+                onDismiss = { showImportChooser = false },
+                onPicker = {
+                    showImportChooser = false
+                    launchPhotoPicker()
+                },
+                onDocuments = {
+                    showImportChooser = false
+                    documentLauncher.launch(arrayOf("*/*"))
                 },
             )
         }
@@ -268,6 +366,41 @@ fun GalleryScreen(viewModel: MainViewModel, onOpenDetail: (GalleryItem) -> Unit)
             },
         )
     }
+    if (showImageDialog) {
+        AlertDialog(
+            onDismissRequest = { showImageDialog = false },
+            title = { Text(stringResource(R.string.gallery_permission_dialog_title)) },
+            text = { Text(stringResource(R.string.gallery_permission_dialog_desc)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showImageDialog = false
+                        imagePermissionLauncher.launch(imagePermission)
+                    },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) { Text(stringResource(R.string.gallery_permission_continue)) }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showImageDialog = false },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) { Text(stringResource(R.string.cancel)) }
+            },
+        )
+    }
+    if (showImportChooser) {
+        ImportChoiceDialog(
+            onDismiss = { showImportChooser = false },
+            onPicker = {
+                showImportChooser = false
+                launchPhotoPicker()
+            },
+            onDocuments = {
+                showImportChooser = false
+                documentLauncher.launch(arrayOf("*/*"))
+            },
+        )
+    }
 
     Scaffold(
         bottomBar = {
@@ -290,10 +423,17 @@ fun GalleryScreen(viewModel: MainViewModel, onOpenDetail: (GalleryItem) -> Unit)
             GalleryHeader(
                 status = statusText(scanning, items.size, convertibleTotal, progress),
                 scanning = scanning,
-                onScan = {
-                    viewModel.scan(if (access == PhotoAccess.PARTIAL) GalleryAccess.PARTIAL else GalleryAccess.FULL)
-                },
+                importing = importing,
+                onImport = { showImportChooser = true },
+                onScan = { viewModel.scan(currentScanAccess()) },
             )
+            if (access == PhotoAccess.NONE) {
+                ImportOnlyBanner(
+                    canAsk = canAskImage,
+                    onGrant = { showImageDialog = true },
+                    onOpenSettings = { openAppSettings(context) },
+                )
+            }
             if (access == PhotoAccess.PARTIAL) {
                 PartialAccessBanner(
                     onManage = { reselectLauncher.launch(imagePermission) },
@@ -313,6 +453,13 @@ fun GalleryScreen(viewModel: MainViewModel, onOpenDetail: (GalleryItem) -> Unit)
             FilterRow(current = filter, direction = direction, onSelect = viewModel::setFilter)
             if (error != null) {
                 ErrorBanner(message = stringResource(R.string.gallery_error, error.orEmpty()))
+            }
+            val importingProgress = importProgress
+            if (importing && importingProgress != null) {
+                ImportProgressStrip(
+                    done = importingProgress.first,
+                    total = maxOf(importingProgress.second, 1),
+                )
             }
             val pending = interrupted
             if (queue.running) {
@@ -366,8 +513,9 @@ fun GalleryScreen(viewModel: MainViewModel, onOpenDetail: (GalleryItem) -> Unit)
                         items = visible,
                         selected = selected,
                         multiSelect = selected.isNotEmpty(),
-                        onClick = { item ->
-                            if (selected.isEmpty()) onOpenDetail(item) else viewModel.toggleSelection(item.key)
+                        onToggle = { item -> viewModel.toggleSelection(item.key) },
+                        onOpenDetail = { item, bitmap ->
+                            DetailTransition.launch(context, item, bitmap, radiusPx, backgroundArgb)
                         },
                         onLongClick = { item -> viewModel.toggleSelection(item.key) },
                     )
@@ -400,7 +548,13 @@ private fun statusText(scanning: Boolean, total: Int, convertible: Int, progress
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun GalleryHeader(status: String, scanning: Boolean, onScan: () -> Unit) {
+private fun GalleryHeader(
+    status: String,
+    scanning: Boolean,
+    importing: Boolean,
+    onImport: () -> Unit,
+    onScan: () -> Unit,
+) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -437,9 +591,20 @@ private fun GalleryHeader(status: String, scanning: Boolean, onScan: () -> Unit)
                 modifier = Modifier.weight(1f),
             )
             Spacer(Modifier.width(8.dp))
+            IconButton(
+                onClick = onImport,
+                enabled = !importing,
+                modifier = Modifier.size(48.dp),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_add_photo),
+                    contentDescription = stringResource(R.string.import_action),
+                )
+            }
+            Spacer(Modifier.width(4.dp))
             FilledTonalButton(
                 onClick = onScan,
-                enabled = !scanning,
+                enabled = !scanning && !importing,
                 modifier = Modifier.heightIn(min = 48.dp),
             ) {
                 Icon(painterResource(R.drawable.ic_scan), contentDescription = null, modifier = Modifier.size(18.dp))
@@ -465,6 +630,81 @@ private fun GalleryHeader(status: String, scanning: Boolean, onScan: () -> Unit)
             )
         }
     }
+}
+
+/** 未授权相册：只显示导入的照片，提供授权入口。 */
+@Composable
+private fun ImportOnlyBanner(canAsk: Boolean, onGrant: () -> Unit, onOpenSettings: () -> Unit) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 4.dp),
+    ) {
+        Row(
+            Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(painterResource(R.drawable.ic_info), contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(
+                stringResource(R.string.import_scan_banner),
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(
+                onClick = if (canAsk) onGrant else onOpenSettings,
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
+                Text(
+                    if (canAsk) stringResource(R.string.import_scan_grant) else stringResource(R.string.gallery_go_settings),
+                    maxLines = 2,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ImportProgressStrip(done: Int, total: Int) {
+    Column(Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) {
+        Text(
+            stringResource(R.string.import_progress, done, total),
+            style = MaterialTheme.typography.labelLarge,
+        )
+        LinearProgressIndicator(
+            progress = { if (total > 0) done.toFloat() / total else 0f },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 4.dp),
+        )
+    }
+}
+
+@Composable
+private fun ImportChoiceDialog(onDismiss: () -> Unit, onPicker: () -> Unit, onDocuments: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.import_choose_title)) },
+        text = { Text(stringResource(R.string.import_choose_desc)) },
+        confirmButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TextButton(onClick = onDocuments, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(stringResource(R.string.import_from_documents), maxLines = 2)
+                }
+                TextButton(onClick = onPicker, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(stringResource(R.string.import_from_picker), maxLines = 2)
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        },
+    )
 }
 
 /** 常驻的转换方向开关：拨一次就定，下次打开还是它。 */
@@ -685,7 +925,8 @@ private fun GalleryGrid(
     items: List<GalleryItem>,
     selected: Set<String>,
     multiSelect: Boolean,
-    onClick: (GalleryItem) -> Unit,
+    onToggle: (GalleryItem) -> Unit,
+    onOpenDetail: (GalleryItem, Bitmap?) -> Unit,
     onLongClick: (GalleryItem) -> Unit,
 ) {
     LazyVerticalGrid(
@@ -700,7 +941,8 @@ private fun GalleryGrid(
                 item = item,
                 selected = item.key in selected,
                 multiSelect = multiSelect,
-                onClick = { onClick(item) },
+                onToggle = { onToggle(item) },
+                onOpenDetail = { bitmap -> onOpenDetail(item, bitmap) },
                 onLongClick = { onLongClick(item) },
             )
         }
@@ -713,13 +955,21 @@ private fun GalleryCell(
     item: GalleryItem,
     selected: Boolean,
     multiSelect: Boolean,
-    onClick: () -> Unit,
+    onToggle: () -> Unit,
+    onOpenDetail: (Bitmap?) -> Unit,
     onLongClick: () -> Unit,
 ) {
     val context = LocalContext.current
+    val rootView = LocalView.current
+    val density = LocalDensity.current
+    val radiusPx = with(density) { 12.dp.toPx() }
+    val backgroundColor = MaterialTheme.colorScheme.background.toArgb()
     var bitmap by remember(item.key) { mutableStateOf<Bitmap?>(null) }
     LaunchedEffect(item.key) {
         bitmap = ThumbnailLoader.load(context, item.uri, item.item.file, 256)
+    }
+    DisposableEffect(item.key) {
+        onDispose { DetailTransition.removeSource(item.key) }
     }
     val flavor = item.item.flavor
     val selectionText = if (selected) stringResource(R.string.gallery_selected_state) else stringResource(R.string.gallery_unselected_state)
@@ -730,12 +980,29 @@ private fun GalleryCell(
             .aspectRatio(1f)
             .clip(MaterialTheme.shapes.medium)
             .background(MaterialTheme.colorScheme.surfaceVariant)
+            .onGloballyPositioned { coordinates ->
+                val bounds = coordinates.boundsInRoot()
+                DetailTransition.updateSource(
+                    key = item.key,
+                    relative = Rect(
+                        bounds.left.toInt(),
+                        bounds.top.toInt(),
+                        bounds.right.toInt(),
+                        bounds.bottom.toInt(),
+                    ),
+                    rootView = rootView,
+                    radiusPx = radiusPx,
+                    color = backgroundColor,
+                )
+            }
             .semantics {
                 this.selected = selected
                 this.stateDescription = selectionText
             }
             .combinedClickable(
-                onClick = onClick,
+                onClick = {
+                    if (multiSelect) onToggle() else onOpenDetail(bitmap)
+                },
                 onLongClick = onLongClick,
                 onClickLabel = clickLabel,
                 onLongClickLabel = longClickLabel,
@@ -889,7 +1156,12 @@ private fun SelectionBar(
 
 /** 权限说明页：进相册但没有图片权限时显示，不自动弹系统授权框。 */
 @Composable
-private fun PermissionIntro(canAsk: Boolean, onGrant: () -> Unit, onOpenSettings: () -> Unit) {
+private fun PermissionIntro(
+    canAsk: Boolean,
+    onGrant: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onImport: () -> Unit,
+) {
     Column(
         Modifier
             .fillMaxSize()
@@ -929,6 +1201,17 @@ private fun PermissionIntro(canAsk: Boolean, onGrant: () -> Unit, onOpenSettings
         ) {
             Text(
                 if (canAsk) stringResource(R.string.gallery_permission_grant) else stringResource(R.string.gallery_permission_open_settings),
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        OutlinedButton(
+            onClick = onImport,
+            modifier = Modifier.heightIn(min = 48.dp),
+        ) {
+            Text(
+                stringResource(R.string.import_permission_button),
+                maxLines = 2,
+                textAlign = TextAlign.Center,
             )
         }
     }

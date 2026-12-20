@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 照片选择器导入（MediaImporter）的数据层错误提示 -->
+    <string name="import_error_empty">没有选择要导入的文件</string>
+    <string name="import_error_unsupported">没有可导入的文件，仅支持 JPG 图片和 MP4 视频</string>
+    <string name="import_error_failed">导入失败，请重试</string>
+</resources>

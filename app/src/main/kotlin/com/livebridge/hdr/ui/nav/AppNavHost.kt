@@ -20,7 +20,6 @@ import com.livebridge.hdr.AppGraph
 import com.livebridge.hdr.MainViewModel
 import com.livebridge.hdr.R
 import com.livebridge.hdr.ui.consent.ConsentScreen
-import com.livebridge.hdr.ui.detail.DetailScreen
 import com.livebridge.hdr.ui.gallery.GalleryScreen
 import com.livebridge.hdr.ui.history.HistoryScreen
 import com.livebridge.hdr.ui.settings.SettingsScreen
@@ -49,10 +48,7 @@ fun AppNavHost() {
 
     val viewModel = remember { MainViewModel() }
     var tabName by rememberSaveable { mutableStateOf(AppTab.GALLERY.name) }
-    var detailKey by rememberSaveable { mutableStateOf<String?>(null) }
-    val items by viewModel.items.collectAsState()
     val currentTab = runCatching { AppTab.valueOf(tabName) }.getOrDefault(AppTab.GALLERY)
-    val detailItem = items.firstOrNull { it.key == detailKey }
 
     // 导航条适配：根布局不再整体避让系统栏（那会让导航条后面露出窗口底色）。
     // 状态栏 / 导航条的避让交给各页自己的 Scaffold 和 NavigationSuiteScaffold。
@@ -70,23 +66,12 @@ fun AppNavHost() {
             },
         ) {
             when (currentTab) {
-                AppTab.GALLERY -> GalleryScreen(
-                    viewModel = viewModel,
-                    onOpenDetail = { detailKey = it.key },
-                )
+                AppTab.GALLERY -> GalleryScreen(viewModel = viewModel)
 
                 AppTab.HISTORY -> HistoryScreen(viewModel)
                 AppTab.SETTINGS -> SettingsScreen(viewModel)
             }
         }
 
-        val opened = detailItem
-        if (opened != null) {
-            DetailScreen(
-                viewModel = viewModel,
-                item = opened,
-                onBack = { detailKey = null },
-            )
-        }
     }
 }

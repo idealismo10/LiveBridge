@@ -63,11 +63,13 @@ import com.livebridge.hdr.AppGraph
 import com.livebridge.hdr.MainViewModel
 import com.livebridge.hdr.R
 import com.livebridge.hdr.data.AppSettings
+import com.livebridge.hdr.data.ImportStore
 import com.livebridge.hdr.platform.CrashLogger
 import com.livebridge.hdr.platform.ExitKind
 import com.livebridge.hdr.platform.ExitRecord
 import com.livebridge.hdr.ui.legal.LegalDoc
 import com.livebridge.hdr.ui.legal.LegalDocumentScreen
+import com.livebridge.hdr.ui.detail.DetailTransition
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -88,6 +90,7 @@ fun SettingsScreen(viewModel: MainViewModel) {
     // 点开隐私政策 / 用户协议后覆盖显示全文，返回键回到设置页
     var openDoc by remember { mutableStateOf<LegalDoc?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
+    var confirmClearImports by remember { mutableStateOf(false) }
     var confirmWithdraw by remember { mutableStateOf(false) }
     // 诊断信息进入页面时读一次，不在组合过程中做磁盘 IO
     var crashCount by remember { mutableStateOf(0) }
@@ -186,6 +189,9 @@ fun SettingsScreen(viewModel: MainViewModel) {
                 }
                 SettingsActionRow(stringResource(R.string.settings_clear_records)) {
                     confirmClear = true
+                }
+                SettingsActionRow(stringResource(R.string.settings_clear_imports)) {
+                    confirmClearImports = true
                 }
                 SettingsActionRow(stringResource(R.string.settings_system_permissions)) {
                     val intent = Intent(
@@ -444,6 +450,37 @@ fun SettingsScreen(viewModel: MainViewModel) {
         )
     }
 
+    if (confirmClearImports) {
+        AlertDialog(
+            onDismissRequest = { confirmClearImports = false },
+            title = { Text(stringResource(R.string.settings_clear_imports_title)) },
+            text = { Text(stringResource(R.string.settings_clear_imports_desc)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmClearImports = false
+                        scope.launch {
+                            withContext(Dispatchers.IO) { ImportStore.clear(context) }
+                            viewModel.invalidateScan()
+                            Toast.makeText(context, R.string.settings_cleared_imports_toast, Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text(stringResource(R.string.settings_clear_imports_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { confirmClearImports = false },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
+
     crashText?.let { text ->
         AlertDialog(
             onDismissRequest = { crashText = null },
@@ -605,6 +642,19 @@ private fun AboutCard() {
         Spacer(Modifier.height(4.dp))
         Text(
             stringResource(R.string.settings_version, version ?: "-"),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            stringResource(
+                R.string.settings_about_transition,
+                if (DetailTransition.isSupported) {
+                    stringResource(R.string.settings_transition_oneshot, DetailTransition.protocol)
+                } else {
+                    stringResource(R.string.settings_transition_plain)
+                },
+            ),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

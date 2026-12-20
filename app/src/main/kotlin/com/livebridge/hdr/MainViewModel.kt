@@ -111,6 +111,12 @@ class MainViewModel {
         scan(access)
     }
 
+    /** 外部数据变化后（例如清除了导入文件）让下次进入相册页重新扫描。 */
+    fun invalidateScan() {
+        autoScannedAccess = null
+        clearSelection()
+    }
+
     fun scan(access: GalleryAccess = GalleryAccess.FULL) {
         if (_scanning.value) {
             rescanAccess = access

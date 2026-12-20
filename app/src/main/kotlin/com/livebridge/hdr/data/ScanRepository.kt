@@ -17,8 +17,11 @@ data class GalleryItem(val item: ScanItem, val uri: Uri?) {
     val key: String get() = item.file.absolutePath
 }
 
-/** 相册的访问方式：完整授权，或 Android 14+ 用户选了「仅允许部分照片」。 */
-enum class GalleryAccess { FULL, PARTIAL }
+/**
+ * 相册的访问方式：完整授权、Android 14+ 用户选了「仅允许部分照片」，
+ * 或者没有任何相册权限、只扫描应用内导入目录（照片选择器导入）。
+ */
+enum class GalleryAccess { FULL, PARTIAL, IMPORT_ONLY }
 
 /**
  * 用 MediaStore 列出相机目录里的图片和视频（拿缩略图 URI 用），
@@ -143,52 +146,138 @@ class ScanRepository(context: Context) {
             when (access) {
                 GalleryAccess.FULL -> scanFull(cache, throttled)
                 GalleryAccess.PARTIAL -> scanPartial(cache, throttled)
+                GalleryAccess.IMPORT_ONLY -> scanImportOnly(cache, throttled)
             }
         }
 
-    /** 完整授权：先按目录列（最快），列不出来或没照片再退回 MediaStore 按路径列。 */
+    /**
+     * 完整授权：相机目录 + 应用内导入目录一起扫。
+     * 相机目录先按目录列（最快），列不出来或没照片再退回 MediaStore 按路径列；
+     * 相机目录失败/没照片时，只要导入目录有文件就照常返回导入目录的结果。
+     */
     private suspend fun scanFull(cache: ScanCache, onProgress: (Int, Int) -> Unit): List<GalleryItem> {
         val dir = File(Environment.getExternalStorageDirectory(), SOURCE_DIR)
         val dirExists = dir.isDirectory
         // list() 返回 null 就是没有读取权限（canRead 在 FUSE 上不一定准），按读不到处理
         val dirReadable = dirExists && dir.canRead() && dir.list() != null
 
-        // 目录可读就先走目录快路径；listFiles 返回 null / 空时退回 MediaStore
+        val (importJpgs, allImportMp4s) = importMediaFiles()
+        val hasImport = importJpgs.isNotEmpty() || allImportMp4s.isNotEmpty()
+        val importPaths = HashSet<String>()
+        importJpgs.forEach { importPaths.add(it.absolutePath) }
+        allImportMp4s.forEach { importPaths.add(it.absolutePath) }
+        val importMp4s = pairedMp4s(importJpgs, allImportMp4s)
+
+        var dcimJpgs: List<File> = emptyList()
+        var dcimMp4s: List<File> = emptyList()
+        var imageIndex: Map<String, Long> = emptyMap()
+        var viaDir = false
+
+        // 目录可读且里面有照片就先走目录快路径；否则退回 MediaStore 按路径列
         if (dirReadable) {
-            val items = ScanCache.scanIncremental(dir, cache, onProgress)
-            if (items.isNotEmpty()) {
-                val index = MediaIndex.query(appContext, SOURCE_DIR)
-                return items.map { item ->
-                    GalleryItem(item, index.images[item.file.absolutePath]?.let(MediaIndex::imageUri))
-                }
+            val (jpgs, mp4s) = listDirMedia(dir, includeJpeg = false)
+            if (jpgs.isNotEmpty()) {
+                dcimJpgs = jpgs
+                dcimMp4s = mp4s
+                viaDir = true
             }
         }
 
-        // 目录列不出来（Android 10 分区存储）或目录里没照片：退回 MediaStore 按路径列
-        val media = MediaIndex.queryCamera(appContext)
-        if (media.images.isEmpty() && media.videos.isEmpty()) {
-            if (!dirExists) throw ScanException("找不到目录 $SOURCE_DIR")
-            // 目录在、MediaStore 也查不到：多半是没有读取权限（比如只授了视频权限），别报「没有照片」
-            if (!dirReadable) throw ScanException("无法读取 $SOURCE_DIR，请到系统设置里检查相册权限")
-            return emptyList() // 目录存在但确实没照片
+        if (viaDir) {
+            // 只用来给缩略图拿 MediaStore 行号，查不到不影响扫描结果
+            imageIndex = runCatching { MediaIndex.query(appContext, SOURCE_DIR).images }.getOrElse { emptyMap() }
+        } else {
+            // 目录列不出来（Android 10 分区存储）或目录里没照片：退回 MediaStore 按路径列
+            val media = runCatching { MediaIndex.queryCamera(appContext) }.getOrNull()
+            if (media != null && (media.images.isNotEmpty() || media.videos.isNotEmpty())) {
+                dcimJpgs = media.images.keys.map(::File)
+                dcimMp4s = media.videos.keys.map(::File)
+                imageIndex = media.images
+            } else if (!hasImport) {
+                if (!dirExists) throw ScanException("找不到目录 $SOURCE_DIR")
+                // 目录在、MediaStore 也查不到：多半是没有读取权限（比如只授了视频权限），别报「没有照片」
+                if (!dirReadable) throw ScanException("无法读取 $SOURCE_DIR，请到系统设置里检查相册权限")
+                return emptyList() // 目录存在但确实没照片
+            }
         }
-        val jpgs = media.images.keys.map(::File).sortedBy { it.name }
-        val mp4s = media.videos.keys.map(::File).sortedBy { it.name }
-        val items = ScanCache.scanFiles(jpgs, mp4s, cache, onProgress)
-        return items.map { item ->
-            GalleryItem(item, media.images[item.file.absolutePath]?.let(MediaIndex::imageUri))
+
+        dcimMp4s = pairedMp4s(dcimJpgs, dcimMp4s)
+
+        // 一次性合并后只调用一次 scanFiles(prune = true)，避免第二次调用把第一次的缓存 prune 掉
+        val jpgs = dedupeByPath(dcimJpgs + importJpgs).sortedBy { it.name }
+        val mp4s = dedupeByPath(dcimMp4s + importMp4s).sortedBy { it.name }
+        val items = ScanCache.scanFiles(jpgs, mp4s, cache, onProgress, prune = true)
+        return items.sortedBy { it.file.name }.map { item ->
+            val path = item.file.absolutePath
+            val uri = if (path in importPaths) null else imageIndex[path]?.let(MediaIndex::imageUri)
+            GalleryItem(item, uri)
         }
     }
 
-    /** 部分授权（Android 14+）：只信 MediaStore，列出用户选中的那几张。 */
+    /** 部分授权（Android 14+）：只信 MediaStore 授权范围，再加上不需要权限的应用内导入目录。 */
     private suspend fun scanPartial(cache: ScanCache, onProgress: (Int, Int) -> Unit): List<GalleryItem> {
         val media = MediaIndex.queryAll(appContext)
-        val jpgs = media.images.keys.map(::File).sortedBy { it.name }
-        val mp4s = media.videos.keys.map(::File).sortedBy { it.name }
+        val mediaJpgs = media.images.keys.map(::File)
+        val mediaMp4s = pairedMp4s(mediaJpgs, media.videos.keys.map(::File))
+        val (importJpgs, allImportMp4s) = importMediaFiles()
+        val importMp4s = pairedMp4s(importJpgs, allImportMp4s)
+        val importPaths = HashSet<String>()
+        importJpgs.forEach { importPaths.add(it.absolutePath) }
+        allImportMp4s.forEach { importPaths.add(it.absolutePath) }
+
+        val jpgs = dedupeByPath(mediaJpgs + importJpgs).sortedBy { it.name }
+        val mp4s = dedupeByPath(mediaMp4s + importMp4s).sortedBy { it.name }
         val items = ScanCache.scanFiles(jpgs, mp4s, cache, onProgress, prune = false)
-        return items.map { item ->
-            GalleryItem(item, media.images[item.file.absolutePath]?.let(MediaIndex::imageUri))
+        return items.sortedBy { it.file.name }.map { item ->
+            val path = item.file.absolutePath
+            val uri = if (path in importPaths) null else media.images[path]?.let(MediaIndex::imageUri)
+            GalleryItem(item, uri)
         }
+    }
+
+    /** 没有任何相册权限：只扫应用内导入目录，不碰 MediaStore，也没有权限错误。 */
+    private suspend fun scanImportOnly(cache: ScanCache, onProgress: (Int, Int) -> Unit): List<GalleryItem> {
+        val (jpgs, allMp4s) = importMediaFiles()
+        // 只有 MP4（孤儿视频）时 scanFiles 本来也不会产出条目，直接返回空
+        if (jpgs.isEmpty()) return emptyList()
+        val mp4s = pairedMp4s(jpgs, allMp4s)
+        val items = ScanCache.scanFiles(jpgs, mp4s, cache, onProgress, prune = false)
+        return items.sortedBy { it.file.name }.map { GalleryItem(it, null) }
+    }
+
+    /** 应用内导入目录（[ImportStore.dir]）下的 JPG/JPEG 和 MP4；`.part` 临时文件不会被匹配。 */
+    private fun importMediaFiles(): Pair<List<File>, List<File>> =
+        listDirMedia(ImportStore.dir(appContext), includeJpeg = true)
+
+    /** 列出目录下的 JPG（按需含 JPEG）和 MP4，按文件名排序。 */
+    private fun listDirMedia(dir: File, includeJpeg: Boolean): Pair<List<File>, List<File>> {
+        val files = dir.listFiles { f -> f.isFile } ?: return emptyList<File>() to emptyList()
+        val jpgs = ArrayList<File>()
+        val mp4s = ArrayList<File>()
+        for (file in files) {
+            val name = file.name.lowercase()
+            when {
+                name.endsWith(".jpg") || (includeJpeg && name.endsWith(".jpeg")) -> jpgs.add(file)
+                name.endsWith(".mp4") -> mp4s.add(file)
+            }
+        }
+        jpgs.sortBy { it.name }
+        mp4s.sortBy { it.name }
+        return jpgs to mp4s
+    }
+
+    /** 合并相机目录和导入目录时按绝对路径去重，保留先出现的那个。 */
+    private fun dedupeByPath(files: List<File>): List<File> {
+        val seen = HashSet<String>()
+        return files.filter { seen.add(it.absolutePath) }
+    }
+
+    /** 只保留能和同一来源的某张 JPG 按 base 配对的 MP4，避免合并相机目录和导入目录后跨目录误配。 */
+    private fun pairedMp4s(jpgs: List<File>, mp4s: List<File>): List<File> {
+        if (jpgs.isEmpty() || mp4s.isEmpty()) return emptyList()
+        val bases = HashSet<String>()
+        jpgs.forEach { bases.add(it.nameWithoutExtension) }
+        return mp4s.filter { it.nameWithoutExtension in bases }
     }
 
     companion object {

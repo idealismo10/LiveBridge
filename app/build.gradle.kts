@@ -28,8 +28,8 @@ android {
         applicationId = "com.livebridge.hdr"
         minSdk = 29
         targetSdk = 36
-        versionCode = 7
-        versionName = "1.1"
+        versionCode = 8
+        versionName = "2.0"
     }
 
     signingConfigs {
@@ -89,6 +89,8 @@ android {
 
 dependencies {
     implementation(project(":core"))
+    // 一镜到底 / 无缝动画（金标联盟 SharedViewKit，闭源 AAR，设备不支持时降级）
+    implementation(files("libs/sharedview-kit-1.0.0.5.aar"))
 
     implementation(platform("androidx.compose:compose-bom:2026.12.00"))
     implementation("androidx.compose.ui:ui")

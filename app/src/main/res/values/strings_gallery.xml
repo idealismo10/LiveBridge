@@ -33,4 +33,19 @@
     <string name="gallery_long_click_label">选择</string>
     <string name="gallery_click_select">切换选择</string>
     <string name="gallery_click_open">打开详情</string>
+
+    <!-- 系统照片选择器导入（免相册权限） -->
+    <string name="import_action">导入</string>
+    <string name="import_choose_title">导入照片</string>
+    <string name="import_choose_desc">从系统照片选择器选择 JPG 和配套的 MP4（实况照片需要两个文件一起选），文件会复制到 App 内，不需要相册读取权限。</string>
+    <string name="import_from_picker">从相册选择</string>
+    <string name="import_from_documents">从其它文件夹导入</string>
+    <string name="import_permission_button">从相册选择导入（无需授权）</string>
+    <string name="import_scan_banner">未授权读取相册，只显示导入的照片</string>
+    <string name="import_scan_grant">授权读取相册</string>
+    <string name="import_progress">正在导入 %1$d/%2$d</string>
+    <string name="import_done">已导入 %1$d 个文件</string>
+    <string name="import_failed_some">%1$d 个文件导入失败</string>
+    <string name="import_skipped_some">跳过 %1$d 个不支持的文件</string>
+    <string name="import_failed_toast">导入出错，请重试</string>
 </resources>
