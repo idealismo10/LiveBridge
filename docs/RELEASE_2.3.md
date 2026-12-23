@@ -1,7 +1,6 @@
 # 实况互通（LiveBridge）2.3 发布与交接说明
 
-> **状态：代码完成，debug / release 构建通过（2026-12-23）；真机验证待做，尚未打标签 / 发布。**
-> 最新已发布版本仍为 2.2（`versionCode = 12`）。
+> **状态：已发布，`v2.3` 标签已打（2026-12-23）。** 真机验证通过；Gitee Release 与 GitHub Release 已发布。
 
 ## 一、2.3 范围
 
@@ -45,9 +44,9 @@
 - 真机验证（2.3 最终包）：实况预览页左下角「实况」按钮点击播放成功（`IMG20250706180955 (1).jpg` 配对 MP4 与 `IMG_20260930_162015_HDR_MP.jpg` 单文件内嵌视频两条路径均 `onIsPlayingChanged=true`），再点停止/返回自动停止；实况图标已切换为 Material `motion_photos_on`。
 - 修复：反向转出的 vivo 双文件带标准 Ultra HDR 增益图时会被 core 优先识别为静态 ULTRA_HDR，记录页预览改为按「存在配对 MP4」补回实况形态（`VIVO_LIVE` / `VIVO_LIVE_HDR`），长按实况预览恢复。
 
-## 四、后续发布步骤（待真机验证通过后）
+## 四、发布步骤（2026-12-23 已完成）
 
-1. 在真机上验证：输出时间、记录文件夹与多选转发、触感反馈、旧记录兼容。
+1. 真机验证：输出时间、记录文件夹与多选转发、应用内预览与实况按钮、触感反馈、旧记录兼容。
 2. 提交并打 `v2.3` 标签，推送到 Gitee / GitHub。
 3. Gitee Releases `v2.3` 上传 `LiveBridge-2.3-release.apk` 与 `.sha256`。
-4. GitHub Actions 从 Gitee Releases 拉取并校验后创建 GitHub Release。
+4. GitHub Actions `Publish GitHub release 2.3` 在推送 `main` 时从 Gitee Releases 拉取并校验后创建 GitHub Release `v2.3`。
