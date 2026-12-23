@@ -1,9 +1,14 @@
 package com.livebridge.hdr.ui.history
 
+import android.app.Activity
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -30,6 +35,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
@@ -56,6 +62,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -76,10 +83,16 @@ import com.livebridge.hdr.MainViewModel
 import com.livebridge.hdr.R
 import com.livebridge.hdr.data.HistoryEntry
 import com.livebridge.hdr.data.OutputRef
+import com.livebridge.hdr.platform.OriginalFile
+import com.livebridge.hdr.platform.OriginalFiles
+import com.livebridge.hdr.platform.ResolvedOriginals
 import com.livebridge.hdr.platform.ThumbnailLoader
 import com.livebridge.hdr.ui.detail.DetailPreview
 import com.livebridge.hdr.ui.detail.previewHeightFor
 import com.livebridge.hdr.ui.rememberHaptics
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.text.DateFormat
 import java.util.Date
@@ -404,6 +417,146 @@ private fun HistorySessionScreen(
     var previewing by remember { mutableStateOf<HistoryEntry?>(null) }
     var pendingDelete by remember { mutableStateOf<HistoryEntry?>(null) }
 
+    // ---------- 原文件索引 / 删除 ----------
+    val scope = rememberCoroutineScope()
+    var originals by remember(session.id) { mutableStateOf<ResolvedOriginals?>(null) }
+    var originalsRefresh by remember(session.id) { mutableStateOf(0) }
+    var showDeleteOriginals by remember(session.id) { mutableStateOf(false) }
+    // API 30+：等系统删除确认弹窗返回的原片清单
+    var pendingDeleteTargets by remember(session.id) { mutableStateOf<List<OriginalFile>?>(null) }
+    // API 29：没有 createDeleteRequest，只能逐个走 RecoverableSecurityException
+    var api29Active by remember(session.id) { mutableStateOf(false) }
+    var api29Phase by remember(session.id) { mutableStateOf(0) }
+    var api29Queue by remember(session.id) { mutableStateOf<List<Uri>>(emptyList()) }
+    var api29VerifyUri by remember(session.id) { mutableStateOf<Uri?>(null) }
+    var api29Deleted by remember(session.id) { mutableStateOf(0) }
+    var api29Targets by remember(session.id) { mutableStateOf<List<OriginalFile>?>(null) }
+
+    fun finishOriginalDelete(deleted: Int, cancelled: Boolean) {
+        pendingDeleteTargets = null
+        api29Active = false
+        api29Queue = emptyList()
+        api29VerifyUri = null
+        api29Targets = null
+        originals = null
+        originalsRefresh++
+        viewModel.invalidateScan()
+        when {
+            cancelled -> Toast.makeText(context, R.string.history_originals_delete_cancelled, Toast.LENGTH_SHORT).show()
+            deleted > 0 -> Toast.makeText(
+                context,
+                context.getString(R.string.history_originals_deleted_toast, deleted),
+                Toast.LENGTH_SHORT,
+            ).show()
+            else -> Toast.makeText(context, R.string.history_originals_delete_failed, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    val deleteOriginalsLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult(),
+    ) { result ->
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val targets = pendingDeleteTargets
+            pendingDeleteTargets = null
+            if (result.resultCode == Activity.RESULT_OK && targets != null) {
+                scope.launch {
+                    val deleted = withContext(Dispatchers.IO) {
+                        OriginalFiles.deleteApproved(context, targets)
+                    }
+                    finishOriginalDelete(deleted, cancelled = false)
+                }
+            } else {
+                finishOriginalDelete(0, cancelled = true)
+            }
+        } else {
+            if (result.resultCode == Activity.RESULT_OK && api29VerifyUri != null) {
+                api29Phase++
+            } else {
+                api29VerifyUri = null
+                finishOriginalDelete(api29Deleted, cancelled = true)
+            }
+        }
+    }
+
+    LaunchedEffect(session.id, originalsRefresh) {
+        originals = withContext(Dispatchers.IO) {
+            runCatching { OriginalFiles.resolve(context, session.entries) }.getOrNull()
+        }
+    }
+
+    LaunchedEffect(api29Active, api29Phase) {
+        if (!api29Active) return@LaunchedEffect
+        val verify = api29VerifyUri
+        if (verify != null) {
+            val ok = withContext(Dispatchers.IO) { OriginalFiles.deleteAfterConsent(context, verify) }
+            api29VerifyUri = null
+            if (ok) api29Deleted++
+        }
+        while (true) {
+            val uri = api29Queue.firstOrNull() ?: break
+            api29Queue = api29Queue.drop(1)
+            when (val outcome = withContext(Dispatchers.IO) { OriginalFiles.deleteOne(context, uri) }) {
+                is OriginalFiles.DeleteOne.Deleted, is OriginalFiles.DeleteOne.Gone -> api29Deleted++
+                is OriginalFiles.DeleteOne.NeedConsent -> {
+                    api29VerifyUri = uri
+                    val launched = runCatching {
+                        deleteOriginalsLauncher.launch(IntentSenderRequest.Builder(outcome.sender).build())
+                    }.isSuccess
+                    if (!launched) {
+                        api29VerifyUri = null
+                        finishOriginalDelete(api29Deleted, cancelled = true)
+                    }
+                    return@LaunchedEffect
+                }
+                is OriginalFiles.DeleteOne.Failed -> Unit
+            }
+        }
+        val privateDeleted = api29Targets?.let {
+            withContext(Dispatchers.IO) { OriginalFiles.deletePrivateCopies(it) }
+        } ?: 0
+        finishOriginalDelete(api29Deleted + privateDeleted, cancelled = false)
+    }
+
+    fun startOriginalDelete(targets: List<OriginalFile>) {
+        if (targets.isEmpty()) return
+        val media = OriginalFiles.mediaUris(targets)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            if (media.isEmpty()) {
+                scope.launch {
+                    val deleted = withContext(Dispatchers.IO) { OriginalFiles.deletePrivateCopies(targets) }
+                    finishOriginalDelete(deleted, cancelled = false)
+                }
+                return
+            }
+            val request = OriginalFiles.createDeleteRequest(context, media)
+            if (request == null) {
+                Toast.makeText(context, R.string.history_originals_delete_failed, Toast.LENGTH_SHORT).show()
+                return
+            }
+            pendingDeleteTargets = targets
+            runCatching {
+                deleteOriginalsLauncher.launch(IntentSenderRequest.Builder(request.intentSender).build())
+            }.onFailure {
+                pendingDeleteTargets = null
+                Toast.makeText(context, R.string.history_originals_delete_failed, Toast.LENGTH_SHORT).show()
+            }
+        } else {
+            if (media.isEmpty()) {
+                scope.launch {
+                    val deleted = withContext(Dispatchers.IO) { OriginalFiles.deletePrivateCopies(targets) }
+                    finishOriginalDelete(deleted, cancelled = false)
+                }
+                return
+            }
+            api29Targets = targets
+            api29Deleted = 0
+            api29VerifyUri = null
+            api29Queue = media
+            api29Active = true
+            api29Phase++
+        }
+    }
+
     val previewEntry = previewing
     if (previewEntry != null) {
         BackHandler {
@@ -515,6 +668,18 @@ private fun HistorySessionScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                val resolvedOriginals = originals
+                if (resolvedOriginals != null) {
+                    item(key = "originals", span = { GridItemSpan(maxLineSpan) }) {
+                        OriginalsCard(
+                            resolved = resolvedOriginals,
+                            onDelete = {
+                                haptics.click()
+                                showDeleteOriginals = true
+                            },
+                        )
+                    }
+                }
                 items(session.entries, key = { it.id }) { entry ->
                     HistoryEntryCell(
                         entry = entry,
@@ -581,6 +746,138 @@ private fun HistorySessionScreen(
                 }
             },
         )
+    }
+
+    val resolvedForDialog = originals
+    if (showDeleteOriginals && resolvedForDialog != null && resolvedForDialog.files.isNotEmpty()) {
+        val targets = resolvedForDialog.files
+        AlertDialog(
+            onDismissRequest = { showDeleteOriginals = false },
+            title = { Text(stringResource(R.string.history_originals_delete_title)) },
+            text = {
+                Column(
+                    Modifier
+                        .heightIn(max = 360.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    Text(stringResource(R.string.history_originals_delete_desc, targets.size))
+                    Spacer(Modifier.height(8.dp))
+                    targets.forEach { file ->
+                        Text(
+                            if (file.privateCopy) {
+                                stringResource(R.string.history_originals_import_copy_line, file.name)
+                            } else {
+                                file.name
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    if (resolvedForDialog.keptEntries > 0) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            stringResource(R.string.history_originals_kept, resolvedForDialog.keptEntries),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        haptics.reject()
+                        showDeleteOriginals = false
+                        startOriginalDelete(targets)
+                    },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text(stringResource(R.string.history_originals_delete_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        haptics.click()
+                        showDeleteOriginals = false
+                    },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun OriginalsCard(resolved: ResolvedOriginals, onDelete: () -> Unit) {
+    val deletable = resolved.files
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    painterResource(R.drawable.ic_photo),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    stringResource(R.string.history_originals_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.weight(1f),
+                )
+                if (deletable.isNotEmpty()) {
+                    TextButton(
+                        onClick = onDelete,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) {
+                        Text(stringResource(R.string.history_originals_delete))
+                    }
+                }
+            }
+            if (deletable.isNotEmpty()) {
+                Text(
+                    stringResource(R.string.history_originals_count, deletable.size),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    deletable.joinToString("、") { it.name },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    stringResource(R.string.history_originals_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (resolved.skippedFiles > 0) {
+                    Text(
+                        stringResource(R.string.history_originals_skipped, resolved.skippedFiles),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            } else {
+                Text(
+                    stringResource(R.string.history_originals_empty),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (resolved.keptEntries > 0) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    stringResource(R.string.history_originals_kept, resolved.keptEntries),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        }
     }
 }
 

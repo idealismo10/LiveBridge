@@ -26,6 +26,10 @@
 > 版本号 2.3（versionCode 13），同意版本保持 4；debug / release（R8）构建通过；
 > 真机验证通过；另加入实况预览左下角可点击「实况」按钮与 Google Material `motion_photos_on` 图标。
 > 详见 `docs/RELEASE_2.3.md`。
+> 2026-12-24：2.4 完成记录页批次文件夹「原文件」索引与删除（按用户选择放在批次文件夹内；不移动原片，
+> 而是按转换记录索引原片，用户主动确认后经应用内二次确认 + Android 系统删除确认删除；Android 10 逐个授权；
+> 不新增权限、无新增组件，转换流程不变）；版本号 2.4（versionCode 14），同意版本 4 → 5；
+> debug / release（R8）构建通过；待真机验证。详见 `docs/RELEASE_2.4.md`。
 > 一句话：把 vivo 老机型的实况照片和 XDR 照片转成国际标准格式（Motion Photo / Ultra HDR），让别的手机也能看。
 
 ## 1. 项目在哪
