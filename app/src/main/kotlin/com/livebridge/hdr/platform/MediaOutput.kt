@@ -21,9 +21,14 @@ class MediaOutput(context: Context) {
     private val appContext = context.applicationContext
     private val resolver get() = appContext.contentResolver
 
-    /** 把 [file] 发布到 [relativeDir]（如 DCIM/LiveBridge）。失败会删掉半成品再抛。 */
+    /**
+     * 把 [file] 发布到 [relativeDir]（如 DCIM/LiveBridge）。失败会删掉半成品再抛。
+     *
+     * [timestampMs] 是拍摄时间（毫秒）。传入后会把相册的拍摄/修改时间同步到该时间，
+     * 并尽量把文件 mtime 也改过去，避免转换结果在系统相册里排到「今天」。
+     */
     @Suppress("DEPRECATION")
-    fun publish(file: File, relativeDir: String): OutputRef {
+    fun publish(file: File, relativeDir: String, timestampMs: Long? = null): OutputRef {
         val mime = mimeOf(file.name)
         val isVideo = mime.startsWith("video/")
         val collection = if (isVideo) {
@@ -32,11 +37,16 @@ class MediaOutput(context: Context) {
             MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
         }
         val dir = relativeDir.trim('/')
+        val takenMs = timestampMs?.takeIf { it > 0 }
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, file.name)
             put(MediaStore.MediaColumns.MIME_TYPE, mime)
             put(MediaStore.MediaColumns.RELATIVE_PATH, "$dir/")
             put(MediaStore.MediaColumns.IS_PENDING, 1)
+            if (takenMs != null) {
+                put(MediaStore.MediaColumns.DATE_TAKEN, takenMs)
+                put(MediaStore.MediaColumns.DATE_MODIFIED, takenMs / 1000)
+            }
         }
         val uri = resolver.insert(collection, values) ?: error("MediaStore 拒绝插入 ${file.name}")
         try {
@@ -47,6 +57,29 @@ class MediaOutput(context: Context) {
         } catch (t: Throwable) {
             runCatching { resolver.delete(uri, null, null) }
             throw t
+        }
+        // 发布后再写一次时间：部分系统会在 IS_PENDING 清零时把 DATE_MODIFIED 改成当前时间。
+        if (takenMs != null) {
+            runCatching {
+                resolver.update(
+                    uri,
+                    ContentValues().apply {
+                        put(MediaStore.MediaColumns.DATE_TAKEN, takenMs)
+                        put(MediaStore.MediaColumns.DATE_MODIFIED, takenMs / 1000)
+                    },
+                    null,
+                    null,
+                )
+            }
+            // DATE_ADDED 在部分系统上是只读列，失败不影响转换。
+            runCatching {
+                resolver.update(
+                    uri,
+                    ContentValues().apply { put(MediaStore.MediaColumns.DATE_ADDED, takenMs / 1000) },
+                    null,
+                    null,
+                )
+            }
         }
         // 同名文件会被系统改名，查一次拿到最终名字和路径
         var name = file.name
@@ -64,6 +97,10 @@ class MediaOutput(context: Context) {
                     c.getString(1)?.let { path = it }
                 }
             }
+        }
+        // 文件管理器 / 其他 App 看的是文件 mtime；分区存储下不一定允许直接改，失败就算了。
+        if (takenMs != null) {
+            runCatching { File(path).setLastModified(takenMs) }
         }
         return OutputRef(uri = uri.toString(), name = name, path = path, sizeBytes = file.length(), mime = mime)
     }

@@ -11,6 +11,8 @@ data class PersistedTask(
     val sourcePath: String,
     val videoPath: String?,
     val target: Target,
+    /** 同一次转换的批次 ID；旧版队列文件没有这个字段，恢复时按新的同一批次处理。 */
+    val sessionId: String = "",
 )
 
 /**
@@ -62,7 +64,8 @@ class QueueStore(context: Context) {
                 JSONObject()
                     .put("source", t.sourcePath)
                     .put("video", t.videoPath ?: JSONObject.NULL)
-                    .put("target", t.target.name),
+                    .put("target", t.target.name)
+                    .put("session", t.sessionId),
             )
         }
         return arr.toString()
@@ -76,6 +79,7 @@ class QueueStore(context: Context) {
             sourcePath = source,
             videoPath = if (o.isNull("video")) null else o.optString("video"),
             target = target,
+            sessionId = o.optString("session"),
         )
     }.getOrNull()
 

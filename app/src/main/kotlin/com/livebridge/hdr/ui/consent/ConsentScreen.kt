@@ -46,6 +46,7 @@ import com.livebridge.hdr.R
 import com.livebridge.hdr.data.ShareInbox
 import com.livebridge.hdr.ui.legal.LegalDoc
 import com.livebridge.hdr.ui.legal.LegalDocumentScreen
+import com.livebridge.hdr.ui.rememberHaptics
 
 /**
  * 首启同意页：未同意当前版本隐私政策 / 用户协议前全屏显示，不进入主界面。
@@ -63,6 +64,7 @@ fun ConsentScreen() {
     }
 
     val context = LocalContext.current
+    val haptics = rememberHaptics()
     val summary = stringResource(R.string.consent_summary)
 
     // 外面必须包一层 Surface：MaterialTheme 不提供 LocalContentColor，裸 Text 的默认颜色是黑色，
@@ -103,15 +105,18 @@ fun ConsentScreen() {
                 .filter { it.isNotBlank() }
                 .forEach { line -> SummaryRow(line) }
             Spacer(Modifier.height(20.dp))
-            TextButton(onClick = { openDoc = LegalDoc.PRIVACY }) {
+            TextButton(onClick = { haptics.click(); openDoc = LegalDoc.PRIVACY }) {
                 Text(stringResource(R.string.consent_read_privacy))
             }
-            TextButton(onClick = { openDoc = LegalDoc.TERMS }) {
+            TextButton(onClick = { haptics.click(); openDoc = LegalDoc.TERMS }) {
                 Text(stringResource(R.string.consent_read_terms))
             }
             Spacer(Modifier.height(20.dp))
             Button(
-                onClick = { AppGraph.consent.accept() },
+                onClick = {
+                    haptics.confirm()
+                    AppGraph.consent.accept()
+                },
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 48.dp),
@@ -121,6 +126,7 @@ fun ConsentScreen() {
             Spacer(Modifier.height(8.dp))
             TextButton(
                 onClick = {
+                    haptics.reject()
                     // 不同意时不处理分享进来的文件，避免下次正常打开时被补导入
                     ShareInbox.clear()
                     val activity = context.findActivity()

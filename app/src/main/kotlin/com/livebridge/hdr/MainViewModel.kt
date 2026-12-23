@@ -283,6 +283,46 @@ class MainViewModel {
     fun openDetail(item: GalleryItem) {
         val current = _detail.value
         if (current.item?.key == item.key && (current.loading || current.report != null)) return
+        loadDetail(item)
+    }
+
+    /** 记录页点击转换条目：把输出文件（JPG，必要时带配对 MP4）当成预览对象加载。 */
+    fun openOutputDetail(outputs: List<OutputRef>) {
+        scope.launch {
+            _detail.value = DetailState(loading = true)
+            val item = withContext(Dispatchers.IO) {
+                val jpg = outputs.firstOrNull { it.mime.startsWith("image/") }
+                    ?: outputs.firstOrNull { it.name.endsWith(".jpg", true) || it.name.endsWith(".jpeg", true) }
+                    ?: return@withContext null
+                val jpgFile = File(jpg.path)
+                if (!jpgFile.isFile) return@withContext null
+                val videos = outputs.filter { it.mime.startsWith("video/") || it.name.endsWith(".mp4", true) }
+                val videoFile = (videos.firstOrNull { it.name.substringBeforeLast('.') == jpg.name.substringBeforeLast('.') }
+                    ?: videos.firstOrNull())?.let { File(it.path) }?.takeIf { it.isFile }
+                var scan = runCatching {
+                    com.livebridge.core.LiveBridge.scanItem(jpgFile, videoFile)
+                }.getOrNull() ?: return@withContext null
+                // 反向转出的 vivo 双文件如果同时带标准 Ultra HDR 增益图，core 会优先识别成
+                // 静态 ULTRA_HDR（因为 XMP 里没有 MotionPhoto，只有尾块和配对 MP4）。
+                // 记录页预览时以「有配对 MP4」为准补回实况形态，长按预览才能播放。
+                if (videoFile != null && !scan.flavor.hasMotion) {
+                    scan = scan.copy(
+                        flavor = if (scan.flavor.hasHdr) Flavor.VIVO_LIVE_HDR else Flavor.VIVO_LIVE,
+                        video = videoFile,
+                        skip = null,
+                    )
+                }
+                GalleryItem(scan, null)
+            }
+            if (item == null) {
+                _detail.update { it.copy(loading = false, error = "无法解析这个文件") }
+            } else {
+                loadDetail(item)
+            }
+        }
+    }
+
+    private fun loadDetail(item: GalleryItem) {
         _detail.value = DetailState(item = item, loading = true)
         scope.launch {
             val report = withContext(Dispatchers.IO) {

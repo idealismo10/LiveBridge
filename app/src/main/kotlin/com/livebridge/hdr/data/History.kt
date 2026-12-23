@@ -32,6 +32,8 @@ data class OutputRef(
 /** 转换历史的一条记录。 */
 data class HistoryEntry(
     val id: String,
+    /** 同一次转换的批次 ID，记录页按它归到同一个「文件夹」。旧记录为空时按 id 单独成组。 */
+    val sessionId: String,
     val timeMs: Long,
     val sourceName: String,
     val sourcePath: String,
@@ -67,8 +69,11 @@ class HistoryStore(context: Context) {
         write(next)
     }
 
-    suspend fun remove(id: String) = mutex.withLock {
-        val next = _entries.value.filterNot { it.id == id }
+    suspend fun remove(id: String) = remove(setOf(id))
+
+    suspend fun remove(ids: Set<String>) = mutex.withLock {
+        if (ids.isEmpty()) return@withLock
+        val next = _entries.value.filterNot { it.id in ids }
         _entries.value = next
         write(next)
     }
@@ -105,6 +110,7 @@ class HistoryStore(context: Context) {
         for (e in list) {
             val o = JSONObject()
             o.put("id", e.id)
+            o.put("session", e.sessionId.ifEmpty { e.id })
             o.put("time", e.timeMs)
             o.put("sourceName", e.sourceName)
             o.put("sourcePath", e.sourcePath)
@@ -193,8 +199,10 @@ class HistoryStore(context: Context) {
                 height = g.optInt("height"),
             )
         }
+        val id = o.optString("id").ifEmpty { return@runCatching null }
         HistoryEntry(
-            id = o.optString("id").ifEmpty { return@runCatching null },
+            id = id,
+            sessionId = o.optString("session").ifEmpty { id },
             timeMs = o.optLong("time"),
             sourceName = o.optString("sourceName"),
             sourcePath = o.optString("sourcePath"),

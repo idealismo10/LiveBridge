@@ -12,6 +12,7 @@ import com.livebridge.hdr.AppGraph
 import com.livebridge.hdr.data.HistoryEntry
 import com.livebridge.hdr.data.OutputRef
 import com.livebridge.hdr.platform.AndroidPixelDecoder
+import com.livebridge.hdr.platform.ExifTimestamp
 import com.livebridge.hdr.platform.MediaOutput
 import com.livebridge.hdr.platform.ThumbnailLoader
 import kotlinx.coroutines.CoroutineScope
@@ -37,6 +38,8 @@ data class ConvertTask(
     val id: String,
     val item: ScanItem,
     val target: Target,
+    /** 同一次转换的批次 ID，记录页按它把这次转换归到同一个「文件夹」。 */
+    val sessionId: String,
     /** null = 还没开始 */
     val stage: Stage? = null,
     val progress: Float = 0f,
@@ -117,8 +120,9 @@ object ConvertManager {
 
     /** 把一批任务加进队列并开始转换；正在转换时也能追加。[targetOf] 返回 null 的照片会被跳过。 */
     fun start(items: List<ScanItem>, targetOf: (ScanItem) -> Target?) {
+        val sessionId = UUID.randomUUID().toString()
         val batch = items.mapNotNull { item ->
-            targetOf(item)?.let { ConvertTask(UUID.randomUUID().toString(), item, it) }
+            targetOf(item)?.let { ConvertTask(UUID.randomUUID().toString(), item, it, sessionId) }
         }
         enqueueAndRun(batch)
     }
@@ -133,6 +137,7 @@ object ConvertManager {
         scope.launch {
             val settings = AppGraph.settings.current()
             val batch = ArrayList<ConvertTask>(pending.size)
+            val fallbackSession = UUID.randomUUID().toString()
             for (p in pending) {
                 val source = File(p.sourcePath)
                 if (!source.isFile) continue
@@ -140,7 +145,8 @@ object ConvertManager {
                 val item = LiveBridge.scanItem(source, video)
                 val target = settings.targetFor(item)
                 if (target != p.target) continue
-                batch.add(ConvertTask(UUID.randomUUID().toString(), item, target))
+                val sessionId = p.sessionId.ifEmpty { fallbackSession }
+                batch.add(ConvertTask(UUID.randomUUID().toString(), item, target, sessionId))
             }
             interruptedTasks = emptyList()
             _interrupted.value = null
@@ -213,8 +219,8 @@ object ConvertManager {
                     }
                 }
             }
-            val outputs = if (result.ok) publish(result) else emptyList()
-            if (result.ok) appendHistory(task.item, task.target, result, outputs)
+            val outputs = if (result.ok) publish(result, task.item) else emptyList()
+            if (result.ok) appendHistory(task.item, task.target, result, outputs, task.sessionId)
             update(task.id) {
                 it.copy(
                     running = false,
@@ -236,9 +242,18 @@ object ConvertManager {
         _state.update { s -> s.copy(tasks = s.tasks.map { if (it.id == id) transform(it) else it }) }
     }
 
-    private suspend fun publish(result: ConvertResult): List<OutputRef> = withContext(Dispatchers.IO) {
+    private suspend fun publish(result: ConvertResult, item: ScanItem): List<OutputRef> = withContext(Dispatchers.IO) {
         val dir = AppGraph.settings.current().outputDir
-        result.outputs.map { mediaOutput.publish(it, dir) }
+        // 原片 JPG 的 EXIF 拍摄时间（也用于同次转换里没有 EXIF 的 MP4 输出）。
+        val sourceTime = ExifTimestamp.read(item.file) ?: item.dateModified.takeIf { it > 0 }
+        result.outputs.map { out ->
+            val timestamp = if (out.name.endsWith(".jpg", ignoreCase = true) || out.name.endsWith(".jpeg", ignoreCase = true)) {
+                ExifTimestamp.read(out) ?: sourceTime
+            } else {
+                sourceTime
+            }
+            mediaOutput.publish(out, dir, timestamp)
+        }
     }
 
     private suspend fun appendHistory(
@@ -246,10 +261,12 @@ object ConvertManager {
         target: Target,
         result: ConvertResult,
         outputs: List<OutputRef>,
+        sessionId: String,
     ) {
         AppGraph.history.append(
             HistoryEntry(
                 id = UUID.randomUUID().toString(),
+                sessionId = sessionId,
                 timeMs = System.currentTimeMillis(),
                 sourceName = item.name,
                 sourcePath = item.file.absolutePath,
@@ -268,7 +285,7 @@ object ConvertManager {
     /** 把当前「还没完成」的任务落盘；集合为空时删掉文件。 */
     private suspend fun persistQueue() = persistMutex.withLock {
         val snapshot = _state.value.tasks.filter { it.running }
-            .map { PersistedTask(it.item.file.absolutePath, it.item.video?.absolutePath, it.target) }
+            .map { PersistedTask(it.item.file.absolutePath, it.item.video?.absolutePath, it.target, it.sessionId) }
         queueStore.save(snapshot)
     }
 

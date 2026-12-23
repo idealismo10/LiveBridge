@@ -35,6 +35,7 @@ import com.livebridge.hdr.MainViewModel
 import com.livebridge.hdr.R
 import com.livebridge.hdr.SharePanelState
 import com.livebridge.hdr.platform.ShareTarget
+import com.livebridge.hdr.ui.rememberHaptics
 import androidx.compose.foundation.layout.Arrangement
 
 /**
@@ -51,6 +52,7 @@ fun InAppShareSheet(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
+    val haptics = rememberHaptics()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -119,7 +121,10 @@ fun InAppShareSheet(
             }
             Spacer(Modifier.height(8.dp))
             OutlinedButton(
-                onClick = { viewModel.shareWithSystemChooser(context) },
+                onClick = {
+                    haptics.click()
+                    viewModel.shareWithSystemChooser(context)
+                },
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 48.dp),
@@ -127,7 +132,10 @@ fun InAppShareSheet(
                 Text(stringResource(R.string.share_open_system))
             }
             TextButton(
-                onClick = onDismiss,
+                onClick = {
+                    haptics.click()
+                    onDismiss()
+                },
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 48.dp),
@@ -141,6 +149,7 @@ fun InAppShareSheet(
 @Composable
 private fun ShareTargetRow(target: ShareTarget, onClick: () -> Unit) {
     val context = LocalContext.current
+    val haptics = rememberHaptics()
     val icon = remember(target.packageName) {
         runCatching {
             val pm = context.packageManager
@@ -151,7 +160,10 @@ private fun ShareTargetRow(target: ShareTarget, onClick: () -> Unit) {
         Modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
-            .clickable(onClick = onClick)
+            .clickable {
+                haptics.click()
+                onClick()
+            }
             .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

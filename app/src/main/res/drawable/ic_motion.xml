@@ -1,14 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 实况：同心环（类似 Live Photo 的图标） -->
+<!-- Google Material Symbols: motion_photos_on（实况 / Motion Photo 官方图标） -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp" android:height="24dp"
     android:viewportWidth="24" android:viewportHeight="24">
     <path android:fillColor="#FF000000"
-        android:pathData="M12,9.6 a2.4,2.4 0 1 0 0,4.8 a2.4,2.4 0 1 0 0,-4.8 Z" />
-    <path android:strokeColor="#FF000000" android:strokeWidth="1.8" android:strokeLineCap="round"
-        android:fillColor="#00000000"
-        android:pathData="M12,5.6 a6.4,6.4 0 1 0 0,12.8 a6.4,6.4 0 1 0 0,-12.8 Z" />
-    <path android:strokeColor="#FF000000" android:strokeWidth="1.8" android:strokeLineCap="round"
-        android:fillColor="#00000000"
-        android:pathData="M12,2.2 a9.8,9.8 0 1 0 0,19.6 a9.8,9.8 0 1 0 0,-19.6 Z" />
+        android:pathData="M12,22q-2.075,0 -3.9,-0.788t-3.175,-2.137T2.788,15.9T2,12q0,-1.075 0.225,-2.113t0.65,-2.012l1.55,1.55q-0.2,0.65 -0.312,1.287T4,12q0,3.35 2.325,5.675T12,20t5.675,-2.325T20,12t-2.325,-5.675T12,4q-0.675,0 -1.312,0.112t-1.263,0.313L7.9,2.9q1,-0.45 2,-0.675T12,2q2.075,0 3.9,0.787t3.175,2.138T21.213,8.1T22,12t-0.788,3.9t-2.137,3.175t-3.175,2.138T12,22M5.5,7q-0.625,0 -1.062,-0.437T4,5.5t0.438,-1.062T5.5,4t1.063,0.438T7,5.5t-0.437,1.063T5.5,7m0.5,5q0,-2.5 1.75,-4.25T12,6t4.25,1.75T18,12t-1.75,4.25T12,18t-4.25,-1.75T6,12" />
 </vector>

@@ -97,6 +97,7 @@ import com.livebridge.hdr.data.GalleryItem
 import com.livebridge.hdr.data.ImportStore
 import com.livebridge.hdr.data.MediaImporter
 import com.livebridge.hdr.data.OutputRef
+import com.livebridge.hdr.ui.rememberHaptics
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
@@ -110,6 +111,7 @@ import java.util.Locale
 @Composable
 fun DetailScreen(viewModel: MainViewModel, item: GalleryItem, onBack: () -> Unit) {
     val context = LocalContext.current
+    val haptics = rememberHaptics()
     val scope = rememberCoroutineScope()
     val detail by viewModel.detail.collectAsState()
     val settings by viewModel.settings.collectAsState()
@@ -209,7 +211,12 @@ fun DetailScreen(viewModel: MainViewModel, item: GalleryItem, onBack: () -> Unit
             TopAppBar(
                 title = { Text(item.item.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = {
-                    IconButton(onClick = { if (!closing) closing = true else currentClose() }) {
+                    IconButton(
+                        onClick = {
+                            haptics.click()
+                            if (!closing) closing = true else currentClose()
+                        },
+                    ) {
                         Icon(
                             painterResource(R.drawable.ic_arrow_back),
                             contentDescription = stringResource(R.string.action_back),
@@ -290,7 +297,10 @@ fun DetailScreen(viewModel: MainViewModel, item: GalleryItem, onBack: () -> Unit
                                 )
                                 Spacer(Modifier.height(8.dp))
                                 OutlinedButton(
-                                    onClick = { pickVideo.launch(arrayOf("video/mp4")) },
+                                    onClick = {
+                                        haptics.click()
+                                        pickVideo.launch(arrayOf("video/mp4"))
+                                    },
                                     modifier = Modifier.heightIn(min = 48.dp),
                                 ) {
                                     Text(stringResource(R.string.detail_pick_video))
@@ -303,7 +313,10 @@ fun DetailScreen(viewModel: MainViewModel, item: GalleryItem, onBack: () -> Unit
 
                         var expanded by remember { mutableStateOf(false) }
                         TextButton(
-                            onClick = { expanded = !expanded },
+                            onClick = {
+                                haptics.click()
+                                expanded = !expanded
+                            },
                             modifier = Modifier
                                 .padding(horizontal = 16.dp)
                                 .heightIn(min = 48.dp),
@@ -330,7 +343,7 @@ fun DetailScreen(viewModel: MainViewModel, item: GalleryItem, onBack: () -> Unit
 // ---------- 预览 ----------
 
 /** 预览区高度：默认取可用高度的 45%（200–520dp），窗口很矮时取 60% 免得挤掉内容。 */
-private fun previewHeightFor(availableHeight: Dp): Dp =
+internal fun previewHeightFor(availableHeight: Dp): Dp =
     if (availableHeight < 480.dp) {
         availableHeight * 0.6f
     } else {
@@ -339,7 +352,8 @@ private fun previewHeightFor(availableHeight: Dp): Dp =
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun DetailPreview(detail: DetailState, previewHeight: Dp) {
+internal fun DetailPreview(detail: DetailState, previewHeight: Dp) {
+    val haptics = rememberHaptics()
     val scope = rememberCoroutineScope()
     val pagerState = rememberPagerState(pageCount = { 2 })
     val current = pagerState.currentPage
@@ -375,7 +389,10 @@ private fun DetailPreview(detail: DetailState, previewHeight: Dp) {
                             if (liveState != null) {
                                 Modifier.livePhotoLongPress(
                                     enabled = true,
-                                    onStart = liveState::pressStart,
+                                    onStart = {
+                                        haptics.longPress()
+                                        liveState.pressStart()
+                                    },
                                     onEnd = liveState::pressEnd,
                                 )
                             } else {
@@ -434,7 +451,10 @@ private fun DetailPreview(detail: DetailState, previewHeight: Dp) {
             listOf(R.string.detail_sdr, R.string.detail_hdr).forEachIndexed { index, labelRes ->
                 SegmentedButton(
                     selected = current == index,
-                    onClick = { scope.launch { pagerState.animateScrollToPage(index) } },
+                    onClick = {
+                        haptics.click()
+                        scope.launch { pagerState.animateScrollToPage(index) }
+                    },
                     shape = SegmentedButtonDefaults.itemShape(index, 2),
                     modifier = Modifier
                         .weight(1f)
@@ -494,6 +514,7 @@ private fun SummaryCard(
     onOpen: (OutputRef) -> Unit,
     onShare: (List<OutputRef>) -> Unit,
 ) {
+    val haptics = rememberHaptics()
     SectionCard(stringResource(R.string.detail_section_summary), R.drawable.ic_convert) {
         InfoRow(stringResource(R.string.detail_what), report.flavor.label)
         InfoRow(stringResource(R.string.detail_direction), direction.label)
@@ -534,13 +555,19 @@ private fun SummaryCard(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             OutlinedButton(
-                                onClick = { onOpen(output) },
+                                onClick = {
+                                    haptics.click()
+                                    onOpen(output)
+                                },
                                 modifier = Modifier.heightIn(min = 48.dp),
                             ) {
                                 Text(stringResource(R.string.detail_open))
                             }
                             OutlinedButton(
-                                onClick = { onShare(outputs.ifEmpty { listOf(output) }) },
+                                onClick = {
+                                    haptics.confirm()
+                                    onShare(outputs.ifEmpty { listOf(output) })
+                                },
                                 modifier = Modifier.heightIn(min = 48.dp),
                             ) {
                                 Text(stringResource(R.string.action_share))
@@ -616,6 +643,7 @@ private fun whyNot(report: AssetReport, direction: Direction, forwardTarget: For
 
 @Composable
 private fun DetailActionBar(target: Target?, task: ConvertTask?, onConvert: () -> Unit) {
+    val haptics = rememberHaptics()
     Surface(tonalElevation = 3.dp) {
         Column(
             Modifier
@@ -631,7 +659,10 @@ private fun DetailActionBar(target: Target?, task: ConvertTask?, onConvert: () -
                 else -> R.string.detail_convert
             }
             Button(
-                onClick = onConvert,
+                onClick = {
+                    haptics.confirm()
+                    onConvert()
+                },
                 enabled = target != null && !busy,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -761,10 +792,14 @@ private fun VideoCard(report: AssetReport) {
 
 @Composable
 private fun SegmentCard(report: AssetReport) {
+    val haptics = rememberHaptics()
     var expanded by remember { mutableStateOf(false) }
     SectionCard(stringResource(R.string.detail_section_segments), R.drawable.ic_table) {
         TextButton(
-            onClick = { expanded = !expanded },
+            onClick = {
+                haptics.click()
+                expanded = !expanded
+            },
             modifier = Modifier.heightIn(min = 48.dp),
         ) {
             Text(

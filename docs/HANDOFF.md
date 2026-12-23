@@ -21,6 +21,11 @@
 > 2026-12-20 晚：2.2 完成相册顶部菜单默认收起（方向 / 公版目标 / 筛选 / 排序收成一行摘要，可点击展开/收起）；
 > 版本号 2.2（versionCode 12），未新增权限或改变信息处理方式，同意版本保持 4；用户真机确认「真机没问题」，
 > `v2.2` 标签已打并发布。详见 `docs/RELEASE_2.2.md`。
+> 2026-12-23：2.3 完成：转换输出时间对齐 EXIF 拍摄时间（MediaStore DATE_TAKEN/DATE_MODIFIED + 文件 mtime）、
+> 记录页按每次转换批次分文件夹（封面预览、多选转发输出）、全应用系统触感反馈（performHapticFeedback，不新增权限）；
+> 版本号 2.3（versionCode 13），同意版本保持 4；debug / release（R8）构建通过；
+> 真机验证通过；另加入实况预览左下角可点击「实况」按钮与 Google Material `motion_photos_on` 图标。
+> 详见 `docs/RELEASE_2.3.md`。
 > 一句话：把 vivo 老机型的实况照片和 XDR 照片转成国际标准格式（Motion Photo / Ultra HDR），让别的手机也能看。
 
 ## 1. 项目在哪

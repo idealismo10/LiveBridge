@@ -35,6 +35,7 @@ import com.livebridge.hdr.ui.gallery.GalleryScreen
 import com.livebridge.hdr.ui.gallery.GalleryPermission
 import com.livebridge.hdr.ui.gallery.PhotoAccess
 import com.livebridge.hdr.ui.history.HistoryScreen
+import com.livebridge.hdr.ui.rememberHaptics
 import com.livebridge.hdr.ui.settings.SettingsScreen
 import com.livebridge.hdr.ui.share.InAppShareSheet
 import kotlinx.coroutines.Dispatchers
@@ -70,6 +71,7 @@ fun AppNavHost() {
     val currentTab = runCatching { AppTab.valueOf(tabName) }.getOrDefault(AppTab.GALLERY)
     val detailItem = items.firstOrNull { it.key == detailKey }
     val context = LocalContext.current
+    val haptics = rememberHaptics()
     val scope = rememberCoroutineScope()
     val sharedUris by ShareInbox.uris.collectAsState()
     val sharePanel by viewModel.sharePanel.collectAsState()
@@ -153,7 +155,10 @@ fun AppNavHost() {
                 AppTab.entries.forEach { tab ->
                     item(
                         selected = currentTab == tab,
-                        onClick = { tabName = tab.name },
+                        onClick = {
+                            haptics.click()
+                            tabName = tab.name
+                        },
                         icon = { Icon(painterResource(tab.iconRes), contentDescription = null) },
                         label = { Text(androidx.compose.ui.res.stringResource(tab.labelRes)) },
                     )

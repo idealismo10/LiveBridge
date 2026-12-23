@@ -100,6 +100,7 @@ import com.livebridge.hdr.data.MediaImporter
 import com.livebridge.hdr.data.ForwardTarget
 import com.livebridge.hdr.data.sorted
 import com.livebridge.hdr.platform.ThumbnailLoader
+import com.livebridge.hdr.ui.rememberHaptics
 import com.livebridge.hdr.ui.theme.expressiveBlobShape
 import kotlinx.coroutines.launch
 
@@ -114,6 +115,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun GalleryScreen(viewModel: MainViewModel, onOpenDetail: (GalleryItem) -> Unit) {
     val context = LocalContext.current
+    val haptics = rememberHaptics()
     val items by viewModel.items.collectAsState()
     val scanning by viewModel.scanning.collectAsState()
     val progress by viewModel.scanProgress.collectAsState()
@@ -125,6 +127,15 @@ fun GalleryScreen(viewModel: MainViewModel, onOpenDetail: (GalleryItem) -> Unit)
     val queue by ConvertManager.state.collectAsState()
     val interrupted by ConvertManager.interrupted.collectAsState()
     val direction = settings.direction
+
+    // 队列从运行变为结束时给一次触感反馈：全部成功用确认，有失败用拒绝。
+    var wasRunning by remember { mutableStateOf(false) }
+    LaunchedEffect(queue.running) {
+        if (wasRunning && !queue.running) {
+            if (queue.failed > 0) haptics.reject() else haptics.confirm()
+        }
+        wasRunning = queue.running
+    }
 
     val imagePermission = GalleryPermission.imagePermission
     val videoPermission = GalleryPermission.videoPermission
@@ -302,7 +313,7 @@ fun GalleryScreen(viewModel: MainViewModel, onOpenDetail: (GalleryItem) -> Unit)
                 },
                 dismissButton = {
                     TextButton(
-                        onClick = { showImageDialog = false },
+                        onClick = { haptics.click(); showImageDialog = false },
                         modifier = Modifier.heightIn(min = 48.dp),
                     ) { Text(stringResource(R.string.cancel)) }
                 },
@@ -334,6 +345,7 @@ fun GalleryScreen(viewModel: MainViewModel, onOpenDetail: (GalleryItem) -> Unit)
     val convertibleTotal = remember(items, settings) { items.count { settings.targetFor(it.item) != null } }
 
     val startConvert = {
+        haptics.confirm()
         // 转换在后台跑，结果靠通知告知；没有通知权限就顺手申请一下（不给也不影响转换）
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
@@ -353,6 +365,7 @@ fun GalleryScreen(viewModel: MainViewModel, onOpenDetail: (GalleryItem) -> Unit)
             confirmButton = {
                 TextButton(
                     onClick = {
+                        haptics.click()
                         showVideoDialog = false
                         videoPermission?.let { videoPermissionLauncher.launch(it) }
                     },
@@ -361,7 +374,7 @@ fun GalleryScreen(viewModel: MainViewModel, onOpenDetail: (GalleryItem) -> Unit)
             },
             dismissButton = {
                 TextButton(
-                    onClick = { showVideoDialog = false },
+                    onClick = { haptics.click(); showVideoDialog = false },
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) { Text(stringResource(R.string.cancel)) }
             },
@@ -375,6 +388,7 @@ fun GalleryScreen(viewModel: MainViewModel, onOpenDetail: (GalleryItem) -> Unit)
             confirmButton = {
                 TextButton(
                     onClick = {
+                        haptics.click()
                         showImageDialog = false
                         imagePermissionLauncher.launch(imagePermission)
                     },
@@ -383,7 +397,7 @@ fun GalleryScreen(viewModel: MainViewModel, onOpenDetail: (GalleryItem) -> Unit)
             },
             dismissButton = {
                 TextButton(
-                    onClick = { showImageDialog = false },
+                    onClick = { haptics.click(); showImageDialog = false },
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) { Text(stringResource(R.string.cancel)) }
             },
@@ -526,9 +540,13 @@ fun GalleryScreen(viewModel: MainViewModel, onOpenDetail: (GalleryItem) -> Unit)
                         selected = selected,
                         multiSelect = selected.isNotEmpty(),
                         onClick = { item ->
+                            haptics.click()
                             if (selected.isEmpty()) onOpenDetail(item) else viewModel.toggleSelection(item.key)
                         },
-                        onLongClick = { item -> viewModel.toggleSelection(item.key) },
+                        onLongClick = { item ->
+                            haptics.longPress()
+                            viewModel.toggleSelection(item.key)
+                        },
                     )
                 }
             }
@@ -566,6 +584,7 @@ private fun GalleryHeader(
     onImport: () -> Unit,
     onScan: () -> Unit,
 ) {
+    val haptics = rememberHaptics()
     Column(
         Modifier
             .fillMaxWidth()
@@ -603,7 +622,10 @@ private fun GalleryHeader(
             )
             Spacer(Modifier.width(8.dp))
             IconButton(
-                onClick = onImport,
+                onClick = {
+                    haptics.click()
+                    onImport()
+                },
                 enabled = !importing,
                 modifier = Modifier.size(48.dp),
             ) {
@@ -614,7 +636,10 @@ private fun GalleryHeader(
             }
             Spacer(Modifier.width(4.dp))
             FilledTonalButton(
-                onClick = onScan,
+                onClick = {
+                    haptics.click()
+                    onScan()
+                },
                 enabled = !scanning && !importing,
                 modifier = Modifier.heightIn(min = 48.dp),
             ) {
@@ -646,6 +671,7 @@ private fun GalleryHeader(
 /** 未授权相册：只显示导入的照片，提供授权入口。 */
 @Composable
 private fun ImportOnlyBanner(canAsk: Boolean, onGrant: () -> Unit, onOpenSettings: () -> Unit) {
+    val haptics = rememberHaptics()
     Surface(
         color = MaterialTheme.colorScheme.surfaceVariant,
         contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -666,7 +692,10 @@ private fun ImportOnlyBanner(canAsk: Boolean, onGrant: () -> Unit, onOpenSetting
                 modifier = Modifier.weight(1f),
             )
             TextButton(
-                onClick = if (canAsk) onGrant else onOpenSettings,
+                onClick = {
+                    haptics.click()
+                    if (canAsk) onGrant() else onOpenSettings()
+                },
                 modifier = Modifier.heightIn(min = 48.dp),
             ) {
                 Text(
@@ -696,22 +725,41 @@ private fun ImportProgressStrip(done: Int, total: Int) {
 
 @Composable
 private fun ImportChoiceDialog(onDismiss: () -> Unit, onPicker: () -> Unit, onDocuments: () -> Unit) {
+    val haptics = rememberHaptics()
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.import_choose_title)) },
         text = { Text(stringResource(R.string.import_choose_desc)) },
         confirmButton = {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                TextButton(onClick = onDocuments, modifier = Modifier.heightIn(min = 48.dp)) {
+                TextButton(
+                    onClick = {
+                        haptics.click()
+                        onDocuments()
+                    },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
                     Text(stringResource(R.string.import_from_documents), maxLines = 2)
                 }
-                TextButton(onClick = onPicker, modifier = Modifier.heightIn(min = 48.dp)) {
+                TextButton(
+                    onClick = {
+                        haptics.click()
+                        onPicker()
+                    },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
                     Text(stringResource(R.string.import_from_picker), maxLines = 2)
                 }
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) {
+            TextButton(
+                onClick = {
+                    haptics.click()
+                    onDismiss()
+                },
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
                 Text(stringResource(R.string.action_cancel))
             }
         },
@@ -721,13 +769,17 @@ private fun ImportChoiceDialog(onDismiss: () -> Unit, onPicker: () -> Unit, onDo
 /** 常驻的转换方向开关：拨一次就定，下次打开还是它。 */
 @Composable
 private fun DirectionSwitch(direction: Direction, onChange: (Direction) -> Unit) {
+    val haptics = rememberHaptics()
     Column(Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
         val entries = Direction.entries
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
             entries.forEachIndexed { index, entry ->
                 SegmentedButton(
                     selected = direction == entry,
-                    onClick = { onChange(entry) },
+                    onClick = {
+                        haptics.click()
+                        onChange(entry)
+                    },
                     shape = SegmentedButtonDefaults.itemShape(index, entries.size),
                     icon = {},
                     modifier = Modifier.heightIn(min = 48.dp),
@@ -770,6 +822,7 @@ private fun GalleryOptions(
     onSelectFilter: (GalleryFilter) -> Unit,
     onChangeSort: (GallerySort) -> Unit,
 ) {
+    val haptics = rememberHaptics()
     val filterLabel = stringResource(filter.labelRes)
     val sortLabel = stringResource(sort.labelRes())
     val summary = buildList {
@@ -786,7 +839,10 @@ private fun GalleryOptions(
     Column(Modifier.fillMaxWidth()) {
         Box(Modifier.padding(horizontal = 12.dp, vertical = 2.dp)) {
             TextButton(
-                onClick = onToggle,
+                onClick = {
+                    haptics.click()
+                    onToggle()
+                },
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
@@ -834,6 +890,7 @@ private fun FilterRow(
     showShared: Boolean,
     onSelect: (GalleryFilter) -> Unit,
 ) {
+    val haptics = rememberHaptics()
     // HDR 只能单向，反向时没有「HDR」这个筛选项
     val filters = GalleryFilter.entries.filter {
         (it != GalleryFilter.HDR || direction == Direction.VIVO_TO_STANDARD) &&
@@ -847,7 +904,10 @@ private fun FilterRow(
         filters.forEachIndexed { index, filter ->
             SegmentedButton(
                 selected = current == filter,
-                onClick = { onSelect(filter) },
+                onClick = {
+                    haptics.click()
+                    onSelect(filter)
+                },
                 shape = SegmentedButtonDefaults.itemShape(index, filters.size),
                 icon = {},
                 modifier = Modifier.heightIn(min = 48.dp),
@@ -865,6 +925,7 @@ private fun FilterRow(
 
 @Composable
 private fun TargetRow(current: ForwardTarget, onChange: (ForwardTarget) -> Unit) {
+    val haptics = rememberHaptics()
     var expanded by remember { mutableStateOf(false) }
     Row(
         Modifier
@@ -880,7 +941,10 @@ private fun TargetRow(current: ForwardTarget, onChange: (ForwardTarget) -> Unit)
         Spacer(Modifier.width(8.dp))
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
             TextButton(
-                onClick = { expanded = true },
+                onClick = {
+                    haptics.click()
+                    expanded = true
+                },
                 modifier = Modifier.heightIn(min = 48.dp),
             ) {
                 Text(
@@ -912,6 +976,7 @@ private fun TargetRow(current: ForwardTarget, onChange: (ForwardTarget) -> Unit)
                             }
                         },
                         onClick = {
+                            haptics.click()
                             expanded = false
                             onChange(option)
                         },
@@ -924,6 +989,7 @@ private fun TargetRow(current: ForwardTarget, onChange: (ForwardTarget) -> Unit)
 
 @Composable
 private fun SortRow(current: GallerySort, onChange: (GallerySort) -> Unit) {
+    val haptics = rememberHaptics()
     var expanded by remember { mutableStateOf(false) }
     Row(
         Modifier
@@ -939,7 +1005,10 @@ private fun SortRow(current: GallerySort, onChange: (GallerySort) -> Unit) {
         Spacer(Modifier.weight(1f))
         Box {
             TextButton(
-                onClick = { expanded = true },
+                onClick = {
+                    haptics.click()
+                    expanded = true
+                },
                 modifier = Modifier.heightIn(min = 48.dp),
             ) {
                 Text(
@@ -971,6 +1040,7 @@ private fun SortRow(current: GallerySort, onChange: (GallerySort) -> Unit) {
                             }
                         },
                         onClick = {
+                            haptics.click()
                             expanded = false
                             onChange(option)
                         },
@@ -1011,6 +1081,7 @@ private fun ErrorBanner(message: String) {
 /** 部分授权提示条：只显示用户授权的那部分照片，可去重新选择或改完整授权。 */
 @Composable
 private fun PartialAccessBanner(onManage: () -> Unit, onOpenSettings: () -> Unit) {
+    val haptics = rememberHaptics()
     Surface(
         color = MaterialTheme.colorScheme.surfaceVariant,
         contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1022,10 +1093,22 @@ private fun PartialAccessBanner(onManage: () -> Unit, onOpenSettings: () -> Unit
         Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
             Text(stringResource(R.string.gallery_partial_hint), style = MaterialTheme.typography.bodySmall)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = onManage, modifier = Modifier.heightIn(min = 48.dp)) {
+                TextButton(
+                    onClick = {
+                        haptics.click()
+                        onManage()
+                    },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
                     Text(stringResource(R.string.gallery_manage_photos))
                 }
-                TextButton(onClick = onOpenSettings, modifier = Modifier.heightIn(min = 48.dp)) {
+                TextButton(
+                    onClick = {
+                        haptics.click()
+                        onOpenSettings()
+                    },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
                     Text(stringResource(R.string.gallery_go_settings))
                 }
             }
@@ -1036,6 +1119,7 @@ private fun PartialAccessBanner(onManage: () -> Unit, onOpenSettings: () -> Unit
 /** 没有视频权限的提示条：不拦着扫描，只是实况照片配不了对。 */
 @Composable
 private fun VideoMissingBanner(canAsk: Boolean, onAsk: () -> Unit, onOpenSettings: () -> Unit) {
+    val haptics = rememberHaptics()
     Surface(
         color = MaterialTheme.colorScheme.surfaceVariant,
         contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1056,11 +1140,23 @@ private fun VideoMissingBanner(canAsk: Boolean, onAsk: () -> Unit, onOpenSetting
                 modifier = Modifier.weight(1f),
             )
             if (canAsk) {
-                TextButton(onClick = onAsk, modifier = Modifier.heightIn(min = 48.dp)) {
+                TextButton(
+                    onClick = {
+                        haptics.click()
+                        onAsk()
+                    },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
                     Text(stringResource(R.string.gallery_permission_grant))
                 }
             }
-            TextButton(onClick = onOpenSettings, modifier = Modifier.heightIn(min = 48.dp)) {
+            TextButton(
+                onClick = {
+                    haptics.click()
+                    onOpenSettings()
+                },
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
                 Text(stringResource(R.string.gallery_go_settings))
             }
         }
@@ -1070,6 +1166,7 @@ private fun VideoMissingBanner(canAsk: Boolean, onAsk: () -> Unit, onOpenSetting
 /** 上次转换被中断：一条提示 + 继续 / 放弃。 */
 @Composable
 private fun InterruptedStrip(count: Int, onResume: () -> Unit, onDiscard: () -> Unit) {
+    val haptics = rememberHaptics()
     Row(
         Modifier
             .fillMaxWidth()
@@ -1081,10 +1178,22 @@ private fun InterruptedStrip(count: Int, onResume: () -> Unit, onDiscard: () -> 
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.weight(1f),
         )
-        TextButton(onClick = onResume, modifier = Modifier.heightIn(min = 48.dp)) {
+        TextButton(
+            onClick = {
+                haptics.click()
+                onResume()
+            },
+            modifier = Modifier.heightIn(min = 48.dp),
+        ) {
             Text(stringResource(R.string.gallery_resume))
         }
-        TextButton(onClick = onDiscard, modifier = Modifier.heightIn(min = 48.dp)) {
+        TextButton(
+            onClick = {
+                haptics.reject()
+                onDiscard()
+            },
+            modifier = Modifier.heightIn(min = 48.dp),
+        ) {
             Text(stringResource(R.string.gallery_discard))
         }
     }
@@ -1093,6 +1202,7 @@ private fun InterruptedStrip(count: Int, onResume: () -> Unit, onDiscard: () -> 
 /** 转换进行中：一条进度 + 停止。 */
 @Composable
 private fun QueueStrip(queue: QueueState, onStop: () -> Unit) {
+    val haptics = rememberHaptics()
     Row(
         Modifier
             .fillMaxWidth()
@@ -1112,7 +1222,13 @@ private fun QueueStrip(queue: QueueState, onStop: () -> Unit) {
             )
         }
         Spacer(Modifier.width(8.dp))
-        TextButton(onClick = onStop, modifier = Modifier.heightIn(min = 48.dp)) {
+        TextButton(
+            onClick = {
+                haptics.click()
+                onStop()
+            },
+            modifier = Modifier.heightIn(min = 48.dp),
+        ) {
             Text(stringResource(R.string.queue_stop))
         }
     }
@@ -1121,6 +1237,7 @@ private fun QueueStrip(queue: QueueState, onStop: () -> Unit) {
 /** 上一批转完了：结果摘要（通知里也有），点「知道了」收掉。 */
 @Composable
 private fun LastRunStrip(queue: QueueState, onDismiss: () -> Unit) {
+    val haptics = rememberHaptics()
     val text = when {
         queue.cancelled > 0 -> stringResource(R.string.queue_last_cancelled, queue.ok, queue.cancelled)
         queue.failed == 0 -> stringResource(R.string.queue_last_ok, queue.ok)
@@ -1134,7 +1251,13 @@ private fun LastRunStrip(queue: QueueState, onDismiss: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-        TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) {
+        TextButton(
+                onClick = {
+                    haptics.click()
+                    onDismiss()
+                },
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
             Text(stringResource(R.string.queue_dismiss))
         }
     }
@@ -1301,6 +1424,7 @@ private fun SelectionBar(
     onClear: () -> Unit,
     onConvert: () -> Unit,
 ) {
+    val haptics = rememberHaptics()
     Surface(tonalElevation = 3.dp) {
         Column(
             Modifier
@@ -1321,13 +1445,19 @@ private fun SelectionBar(
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
-                    onClick = onSelectAll,
+                    onClick = {
+                        haptics.click()
+                        onSelectAll()
+                    },
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) {
                     Text(stringResource(R.string.action_select_all), maxLines = 2)
                 }
                 OutlinedButton(
-                    onClick = onClear,
+                    onClick = {
+                        haptics.click()
+                        onClear()
+                    },
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) {
                     Text(stringResource(R.string.action_cancel), maxLines = 2)
@@ -1356,6 +1486,7 @@ private fun PermissionIntro(
     onOpenSettings: () -> Unit,
     onImport: () -> Unit,
 ) {
+    val haptics = rememberHaptics()
     Column(
         Modifier
             .fillMaxSize()
@@ -1390,7 +1521,10 @@ private fun PermissionIntro(
         }
         Spacer(Modifier.height(20.dp))
         Button(
-            onClick = if (canAsk) onGrant else onOpenSettings,
+            onClick = {
+                haptics.click()
+                if (canAsk) onGrant() else onOpenSettings()
+            },
             modifier = Modifier.heightIn(min = 48.dp),
         ) {
             Text(
@@ -1399,7 +1533,10 @@ private fun PermissionIntro(
         }
         Spacer(Modifier.height(8.dp))
         OutlinedButton(
-            onClick = onImport,
+            onClick = {
+                haptics.click()
+                onImport()
+            },
             modifier = Modifier.heightIn(min = 48.dp),
         ) {
             Text(

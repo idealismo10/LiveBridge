@@ -18,6 +18,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.livebridge.hdr.R
+import com.livebridge.hdr.ui.rememberHaptics
 
 /**
  * 法律文本：隐私政策 / 用户协议。首启同意页和设置页都用 [LegalDocumentScreen] 看全文。
@@ -30,12 +31,13 @@ enum class LegalDoc(@param:StringRes val titleRes: Int, @param:StringRes val bod
 
 @Composable
 fun LegalDocumentScreen(doc: LegalDoc, onBack: () -> Unit) {
+    val haptics = rememberHaptics()
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(doc.titleRes)) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = { haptics.click(); onBack() }) {
                         Icon(
                             painterResource(R.drawable.ic_arrow_back),
                             contentDescription = stringResource(R.string.action_back),

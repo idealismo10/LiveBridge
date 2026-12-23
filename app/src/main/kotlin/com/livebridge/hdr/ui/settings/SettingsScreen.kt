@@ -63,6 +63,7 @@ import com.livebridge.core.VerifyLevel
 import com.livebridge.hdr.AppGraph
 import com.livebridge.hdr.MainViewModel
 import com.livebridge.hdr.R
+import com.livebridge.hdr.ui.rememberHaptics
 import com.livebridge.hdr.data.AppSettings
 import com.livebridge.hdr.data.ImportStore
 import com.livebridge.hdr.data.ReleaseInfo
@@ -87,6 +88,7 @@ import java.util.Locale
 fun SettingsScreen(viewModel: MainViewModel) {
     val settings by viewModel.settings.collectAsState()
     val context = LocalContext.current
+    val haptics = rememberHaptics()
     val scope = rememberCoroutineScope()
     var advanced by remember { mutableStateOf(false) }
     // 点开隐私政策 / 用户协议后覆盖显示全文，返回键回到设置页
@@ -163,7 +165,10 @@ fun SettingsScreen(viewModel: MainViewModel) {
                     levels.forEachIndexed { index, level ->
                         SegmentedButton(
                             selected = settings.verify == level,
-                            onClick = { viewModel.updateSettings { s -> s.copy(verify = level) } },
+                            onClick = {
+                                haptics.click()
+                                viewModel.updateSettings { s -> s.copy(verify = level) }
+                            },
                             shape = SegmentedButtonDefaults.itemShape(index, levels.size),
                             icon = {},
                             label = {
@@ -220,6 +225,7 @@ fun SettingsScreen(viewModel: MainViewModel) {
                     Row(Modifier.fillMaxWidth()) {
                         TextButton(
                             onClick = {
+                                haptics.click()
                                 scope.launch {
                                     crashText = withContext(Dispatchers.IO) {
                                         CrashLogger.latestCrashText(context) ?: ""
@@ -238,6 +244,7 @@ fun SettingsScreen(viewModel: MainViewModel) {
                         }
                         TextButton(
                             onClick = {
+                                haptics.click()
                                 scope.launch {
                                     val intent = withContext(Dispatchers.IO) {
                                         CrashLogger.shareIntent(context)
@@ -259,6 +266,7 @@ fun SettingsScreen(viewModel: MainViewModel) {
                         }
                         TextButton(
                             onClick = {
+                                haptics.click()
                                 scope.launch {
                                     crashCount = withContext(Dispatchers.IO) {
                                         CrashLogger.clear(context)
@@ -414,6 +422,7 @@ fun SettingsScreen(viewModel: MainViewModel) {
             confirmButton = {
                 TextButton(
                     onClick = {
+                        haptics.click()
                         confirmClear = false
                         viewModel.clearRecordsAndCache {
                             Toast.makeText(context, R.string.settings_cleared_toast, Toast.LENGTH_SHORT).show()
@@ -426,7 +435,10 @@ fun SettingsScreen(viewModel: MainViewModel) {
             },
             dismissButton = {
                 TextButton(
-                    onClick = { confirmClear = false },
+                    onClick = {
+                        haptics.click()
+                        confirmClear = false
+                    },
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) {
                     Text(stringResource(R.string.action_cancel))
@@ -443,6 +455,7 @@ fun SettingsScreen(viewModel: MainViewModel) {
             confirmButton = {
                 TextButton(
                     onClick = {
+                        haptics.click()
                         confirmWithdraw = false
                         // clearRecordsAndCache 的 onDone 在主线程回调，撤回后 StateFlow 变化会自动回到同意页
                         viewModel.clearRecordsAndCache {
@@ -456,7 +469,10 @@ fun SettingsScreen(viewModel: MainViewModel) {
             },
             dismissButton = {
                 TextButton(
-                    onClick = { confirmWithdraw = false },
+                    onClick = {
+                        haptics.click()
+                        confirmWithdraw = false
+                    },
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) {
                     Text(stringResource(R.string.action_cancel))
@@ -473,6 +489,7 @@ fun SettingsScreen(viewModel: MainViewModel) {
             confirmButton = {
                 TextButton(
                     onClick = {
+                        haptics.click()
                         confirmClearImports = false
                         scope.launch {
                             withContext(Dispatchers.IO) { ImportStore.clear(context) }
@@ -487,7 +504,10 @@ fun SettingsScreen(viewModel: MainViewModel) {
             },
             dismissButton = {
                 TextButton(
-                    onClick = { confirmClearImports = false },
+                    onClick = {
+                        haptics.click()
+                        confirmClearImports = false
+                    },
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) {
                     Text(stringResource(R.string.action_cancel))
@@ -514,7 +534,10 @@ fun SettingsScreen(viewModel: MainViewModel) {
             },
             confirmButton = {
                 TextButton(
-                    onClick = { crashText = null },
+                    onClick = {
+                        haptics.click()
+                        crashText = null
+                    },
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) {
                     Text(stringResource(R.string.result_close))
@@ -551,11 +574,15 @@ private fun SettingsSection(
 /** 整行可点的设置项：左边标题，右边向右箭头；行高至少 48dp。 */
 @Composable
 private fun SettingsActionRow(title: String, onClick: () -> Unit) {
+    val haptics = rememberHaptics()
     Row(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .clickable(onClick = onClick)
+            .clickable {
+                haptics.click()
+                onClick()
+            }
             .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -600,11 +627,19 @@ private fun SliderRow(
 /** 整行可切换的开关行：点整行即可切换，Switch 自身不再响应点击（避免同一行两个点击目标）。 */
 @Composable
 private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    val haptics = rememberHaptics()
     Row(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .toggleable(value = checked, onValueChange = onChange, role = Role.Switch)
+            .toggleable(
+                value = checked,
+                onValueChange = {
+                    haptics.click()
+                    onChange(it)
+                },
+                role = Role.Switch,
+            )
             .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -616,10 +651,14 @@ private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Un
 
 @Composable
 private fun OutputDirPicker(current: String, choices: List<String>, onPick: (String) -> Unit) {
+    val haptics = rememberHaptics()
     var expanded by remember { mutableStateOf(false) }
     Box {
         OutlinedButton(
-            onClick = { expanded = true },
+            onClick = {
+                haptics.click()
+                expanded = true
+            },
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 48.dp),
@@ -631,6 +670,7 @@ private fun OutputDirPicker(current: String, choices: List<String>, onPick: (Str
                 DropdownMenuItem(
                     text = { Text(choice) },
                     onClick = {
+                        haptics.click()
                         expanded = false
                         onPick(choice)
                     },
@@ -643,6 +683,7 @@ private fun OutputDirPicker(current: String, choices: List<String>, onPick: (Str
 @Composable
 private fun AboutCard(offlineMode: Boolean, onOfflineModeChange: (Boolean) -> Unit) {
     val context = LocalContext.current
+    val haptics = rememberHaptics()
     val scope = rememberCoroutineScope()
     val version = remember(context) {
         runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull()
@@ -732,6 +773,7 @@ private fun AboutCard(offlineMode: Boolean, onOfflineModeChange: (Boolean) -> Un
             confirmButton = {
                 TextButton(
                     onClick = {
+                        haptics.click()
                         val url = release.downloadTarget
                         available = null
                         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
@@ -746,7 +788,10 @@ private fun AboutCard(offlineMode: Boolean, onOfflineModeChange: (Boolean) -> Un
             },
             dismissButton = {
                 TextButton(
-                    onClick = { available = null },
+                    onClick = {
+                        haptics.click()
+                        available = null
+                    },
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) {
                     Text(stringResource(R.string.settings_update_later))
@@ -762,7 +807,10 @@ private fun AboutCard(offlineMode: Boolean, onOfflineModeChange: (Boolean) -> Un
             text = { Text(stringResource(R.string.settings_update_latest_desc, version ?: "-")) },
             confirmButton = {
                 TextButton(
-                    onClick = { upToDate = false },
+                    onClick = {
+                        haptics.click()
+                        upToDate = false
+                    },
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) {
                     Text(stringResource(R.string.dialog_ok))
@@ -778,7 +826,10 @@ private fun AboutCard(offlineMode: Boolean, onOfflineModeChange: (Boolean) -> Un
             text = { Text(stringResource(R.string.settings_update_failed_desc)) },
             confirmButton = {
                 TextButton(
-                    onClick = { failed = false },
+                    onClick = {
+                        haptics.click()
+                        failed = false
+                    },
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) {
                     Text(stringResource(R.string.dialog_ok))
@@ -791,12 +842,16 @@ private fun AboutCard(offlineMode: Boolean, onOfflineModeChange: (Boolean) -> Un
 /** “检查更新”入口：完全离线模式下禁用，检查中显示进度。 */
 @Composable
 private fun UpdateRow(offlineMode: Boolean, checking: Boolean, onClick: () -> Unit) {
+    val haptics = rememberHaptics()
     val enabled = !offlineMode && !checking
     Row(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .clickable(enabled = enabled, onClick = onClick)
+            .clickable(enabled = enabled) {
+                haptics.click()
+                onClick()
+            }
             .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -846,11 +901,13 @@ private fun UpdateRow(offlineMode: Boolean, checking: Boolean, onClick: () -> Un
 @Composable
 private fun LinkRow(label: String, url: String) {
     val context = LocalContext.current
+    val haptics = rememberHaptics()
     Row(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
             .clickable {
+                haptics.click()
                 runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
                     .onFailure { Toast.makeText(context, R.string.settings_open_failed, Toast.LENGTH_SHORT).show() }
             }

@@ -11,6 +11,7 @@ import android.view.Surface
 import android.view.TextureView
 import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
@@ -41,6 +42,10 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
@@ -51,6 +56,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import com.livebridge.core.LiveBridge
 import com.livebridge.hdr.R
 import com.livebridge.hdr.data.GalleryItem
+import com.livebridge.hdr.ui.rememberHaptics
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -157,6 +163,11 @@ class LivePhotoState(
         LivePreviewLog.write(context, "pressEnd")
     }
 
+    /** 左下角「实况」按钮：点击播放完整视频，再点停止（或播完自动停止）。 */
+    fun toggleClickPlay() {
+        if (playing || preparing) pressEnd() else pressStart()
+    }
+
     fun stop() {
         pressed = false
         playing = false
@@ -237,6 +248,7 @@ fun Modifier.livePhotoLongPress(
 /** 预览区覆盖层：未播放时提示“长按预览”，播放中显示视频，结束后回到静态图。 */
 @Composable
 fun LivePhotoLayer(state: LivePhotoState, modifier: Modifier = Modifier) {
+    val haptics = rememberHaptics()
     Box(modifier) {
         val file = state.videoFile
         if (state.playing && file != null) {
@@ -282,30 +294,41 @@ fun LivePhotoLayer(state: LivePhotoState, modifier: Modifier = Modifier) {
                     )
                 }
             }
-            Surface(
-                color = Color.Black.copy(alpha = 0.55f),
-                contentColor = Color.White,
-                shape = RoundedCornerShape(50),
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(12.dp),
-            ) {
-                Row(
-                    Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        painterResource(R.drawable.ic_play),
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(14.dp),
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        stringResource(R.string.detail_play_live),
-                        style = MaterialTheme.typography.labelSmall,
-                    )
+        }
+        val liveActionLabel = stringResource(
+            if (state.playing || state.preparing) R.string.detail_live_stop else R.string.detail_live_play,
+        )
+        Surface(
+            color = Color.Black.copy(alpha = if (state.playing) 0.4f else 0.6f),
+            contentColor = Color.White,
+            shape = RoundedCornerShape(50),
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(12.dp)
+                .semantics {
+                    role = Role.Button
+                    contentDescription = liveActionLabel
                 }
+                .clickable {
+                    haptics.click()
+                    state.toggleClickPlay()
+                },
+        ) {
+            Row(
+                Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_motion),
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    stringResource(R.string.badge_live),
+                    style = MaterialTheme.typography.labelSmall,
+                )
             }
         }
     }

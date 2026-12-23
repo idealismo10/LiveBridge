@@ -127,6 +127,8 @@
     <string name="detail_sdr">SDR 原图</string>
     <string name="detail_hdr">HDR 效果</string>
     <string name="detail_play_live">长按预览实况</string>
+    <string name="detail_live_play">播放实况</string>
+    <string name="detail_live_stop">停止实况</string>
     <string name="detail_live_failed">无法播放实况视频</string>
     <string name="detail_missing_video_title">补选实况视频</string>
     <string name="detail_missing_video_desc">这张照片缺少配套的 MP4，也没有找到同名视频。选择与它配对的 MP4 后就能按实况转换。</string>
@@ -196,6 +198,12 @@
     <string name="history_summary">%1$s · %2$s</string>
     <string name="history_outputs">输出 %1$d 个</string>
     <string name="history_checks">校验 %1$d/%2$d</string>
+    <string name="history_session_summary">转换 %1$d 项 · 输出 %2$d 个</string>
+    <string name="history_folder_count">%1$d 项</string>
+    <string name="history_folder_open">打开这次转换</string>
+    <string name="history_select">选择</string>
+    <string name="history_selected_summary">已选 %1$d 项 · 输出 %2$d 个</string>
+    <string name="history_share_selected">转发</string>
 
     <!-- 设置页 -->
     <string name="settings_title">设置</string>
