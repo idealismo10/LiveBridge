@@ -14,6 +14,7 @@
 > 2026-12-24：2.4 代码已实现（待真机验证）：记录页批次文件夹内的「原文件」索引与删除（不移动原片，按转换记录索引；
 > 应用内二次确认 + Android 系统删除确认；Android 10 逐个授权；不新增权限）。版本号 2.4（versionCode 14），
 > 同意版本 4 → 5；详见 `docs/RELEASE_2.4.md`。用户反馈里同一条的第 2 点（文件时间对齐 EXIF）已在 2.3 完成。
+> 2026-12-24：2.4 已发布（`v2.4` 标签、Gitee / GitHub Release），联系邮箱更新为 idealismo10@163.com；详见 `docs/RELEASE_2.4.md`。
 
 ## 1.0 已实现（2026-12-20）
 
@@ -56,7 +57,7 @@
    规则在 `app/proguard-rules.pro`（忽略 core 桌面兜底用到的 `java.awt` / `javax.imageio`）。
    R8 mapping 在 `app/build/outputs/mapping/release/mapping.txt`，不要提交。
 3. **版本与联系邮箱**：`versionCode = 7`、`versionName = "1.1"`；
-   隐私政策、用户协议、App 内法务文本同步为 1.1，联系邮箱填 `LengCOLD10@qq.com`。
+   隐私政策、用户协议、App 内法务文本同步为 1.1，联系邮箱填 `idealismo10@163.com`。
    只是版本号和邮箱变化，没有新增权限或联网行为，`ConsentState.CURRENT_VERSION` 保持 1。
 4. **构建**：`tools/g.sh :app:assembleRelease` → `app/build/outputs/apk/release/app-release.apk`。
 5. **预测性返回手势**：最终用 `OnBackPressedCallback`（注册到 `OnBackPressedDispatcher`，

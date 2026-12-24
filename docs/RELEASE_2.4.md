@@ -1,7 +1,7 @@
 # 实况互通（LiveBridge）2.4 发布与交接说明
 
-> **状态：待真机验证，尚未打标签 / 发布。** 版本号 `versionCode = 14`、`versionName = "2.4"`；
-> debug / release 构建通过；按用户选择，入口放在记录页批次文件夹内。
+> **状态：已发布，`v2.4` 标签已打（2026-12-24）。** 版本号 `versionCode = 14`、`versionName = "2.4"`；
+> Gitee Release 与 GitHub Release 已发布；按用户选择，入口放在记录页批次文件夹内。
 
 ## 一、2.4 范围
 
@@ -27,6 +27,7 @@
 - 隐私政策、用户协议和 App 内 `strings_legal.xml` 更新到 2.4（2026-12-24）：补充记录页批次文件夹可主动删除原文件、需应用内确认与 Android 系统确认；原文件删除不影响已转换输出。
 - `ConsentState.CURRENT_VERSION` 4 → 5（新增删除原文件这一本地数据处理操作）；升级到 2.4 会重新显示同意页；同意页摘要新增一行说明。
 - `INTERNET` 权限用途不变（仅主动检查更新，可开启完全离线模式）；未新增权限。
+- 联系邮箱更新为 `idealismo10@163.com`（App 内隐私政策、用户协议与仓库文档同步）。
 
 ## 三、改动文件
 
@@ -38,18 +39,17 @@
 - `tools/g.sh :core:test`：27 个测试通过（core 未改动）。
 - `tools/g.sh :app:assembleDebug`：通过（`app/build/outputs/apk/debug/app-debug.apk`）。
 - `tools/g.sh :app:assembleRelease`：通过（R8 + lintVital，`app/build/outputs/apk/release/app-release.apk`，另复制为 `LiveBridge-2.4-release.apk`）。
-- release APK：3,938,538 字节；SHA-256 `6aae0b8c05f81616df8b42a5c61bcdd7e650bf5e0c56ee6ca2bd5705cf5764e8`。
-- 待用户真机验证（测试步骤）：
+- release APK：3,938,542 字节；SHA-256 `dd4bd650498d730f520e1c66bc7a64a2a1626f20e842e13c63e016645c21e078`。
+- 真机验证要点：
   1. 覆盖安装 2.4（会先出现新版同意页，同意后进入）。
   2. 转换一张 vivo 实况（输出 JPG + MP4）或单文件，打开「记录」页进入该批次文件夹，确认顶部「原文件」卡片显示 JPG + MP4 文件名。
   3. 点「删除原文件」→ 应用内确认 → Android 系统确认弹窗；同意后确认原片已从系统相册消失，输出仍能在应用内预览 / 分享。
   4. 返回相册页确认重新扫描后原片不再出现；记录文件夹的「原文件」卡片提示没有可删除的原文件。
   5. 边界：输出被删除的条目 / 导入副本 / Android 10（如可用）。
 
-## 五、发布步骤（待真机验证通过后执行）
+## 五、发布步骤（2026-12-24 已完成）
 
-1. 用户真机验证。
-2. 提交并打 `v2.4` 标签，推送到 Gitee / GitHub。
-3. Gitee Releases `v2.4` 上传 `LiveBridge-2.4-release.apk` 与 `.sha256`。
-4. GitHub Actions 发布流程（参考 2.3 的 `publish-release-2.3.yml` 新建 2.4 工作流）。
-5. 更新 README / RELEASE 文档状态为已发布。
+1. 提交并打 `v2.4` 标签，推送到 Gitee / GitHub。
+2. Gitee Releases `v2.4` 上传 `LiveBridge-2.4-release.apk` 与 `.sha256`。
+3. GitHub Actions `Publish GitHub release 2.4`（`publish-release-2.4.yml`）在推送 `main` 时从 Gitee Releases 拉取并校验后创建 GitHub Release `v2.4`。
+4. 更新 README / RELEASE 文档状态为已发布。

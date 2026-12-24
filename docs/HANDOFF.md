@@ -30,6 +30,7 @@
 > 而是按转换记录索引原片，用户主动确认后经应用内二次确认 + Android 系统删除确认删除；Android 10 逐个授权；
 > 不新增权限、无新增组件，转换流程不变）；版本号 2.4（versionCode 14），同意版本 4 → 5；
 > debug / release（R8）构建通过；待真机验证。详见 `docs/RELEASE_2.4.md`。
+> 2026-12-24：2.4 已发布（`v2.4` 标签、Gitee / GitHub Release）；联系邮箱同步更新为 idealismo10@163.com。
 > 一句话：把 vivo 老机型的实况照片和 XDR 照片转成国际标准格式（Motion Photo / Ultra HDR），让别的手机也能看。
 
 ## 1. 项目在哪
@@ -148,7 +149,7 @@ vivo XDR 只单向（vivo → 标准），不生成 vivo XDR；公版 Ultra HDR 
 - 使用独立正式签名密钥（RSA 4096，PKCS12，别名 `livebridge`），
   证书 SHA-256 `8582c4aa90728fdaf9f76612fd91da41aae13ddbf95a596f6250d50c02d0367c`。
   密钥和密码备份在手机存储 `Download/DSH-Go/LiveBridge-signing/`。
-- 隐私政策、用户协议、App 内文本同步为 1.1，联系邮箱填 QQ 英文别名 `LengCOLD10@qq.com`。
+- 隐私政策、用户协议、App 内文本同步为 1.1，联系邮箱填 `idealismo10@163.com`。
   没有新增权限或联网行为，`ConsentState.CURRENT_VERSION` 保持 1。
 - 顺手修了 release lint 报的备份规则：只 include `sharedpref` 时，file 域本来就不会备份，
   删掉了 9 条不合法（路径不在 include 内）的 exclude。

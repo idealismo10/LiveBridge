@@ -103,4 +103,4 @@
 
 开发者：个人开发者（Gitee / GitHub：idealismo10）
 
-联系邮箱：LengCOLD10@qq.com
+联系邮箱：idealismo10@163.com

@@ -11,7 +11,7 @@
 | 包名 | com.livebridge.hdr |
 | 版本 | 2.1（versionName；当前 `versionCode = 11`，以 `app/build.gradle.kts` 为准） |
 | 开发者 | 个人开发者（Gitee / GitHub：idealismo10） |
-| 联系邮箱 | LengCOLD10@qq.com |
+| 联系邮箱 | idealismo10@163.com |
 | 隐私政策链接（GitHub） | https://github.com/idealismo10/LiveBridge/blob/main/docs/PRIVACY.md |
 | 隐私政策链接（Gitee 镜像） | https://gitee.com/idealismo10/LiveBridge/blob/main/docs/PRIVACY.md |
 | 用户协议链接（GitHub） | https://github.com/idealismo10/LiveBridge/blob/main/docs/TERMS.md |

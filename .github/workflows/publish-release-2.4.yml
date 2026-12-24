@@ -1,0 +1,44 @@
+name: Publish GitHub release 2.4
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/publish-release-2.4.yml'
+      - 'docs/RELEASE_NOTES_2.4.md'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download the signed APK from the Gitee release
+        run: |
+          set -euo pipefail
+          curl -fL --retry 5 --retry-delay 3 --retry-all-errors \
+            -A "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36" \
+            -o LiveBridge-2.4-release.apk \
+            "https://gitee.com/idealismo10/LiveBridge/releases/download/v2.4/LiveBridge-2.4-release.apk"
+          echo "dd4bd650498d730f520e1c66bc7a64a2a1626f20e842e13c63e016645c21e078  LiveBridge-2.4-release.apk" | sha256sum -c -
+          echo "dd4bd650498d730f520e1c66bc7a64a2a1626f20e842e13c63e016645c21e078  LiveBridge-2.4-release.apk" > LiveBridge-2.4-release.apk.sha256
+      - name: Create or update the GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if gh release view v2.4 >/dev/null 2>&1; then
+            gh release edit v2.4 \
+              --title "LiveBridge 2.4 · 实况互通" \
+              --notes-file docs/RELEASE_NOTES_2.4.md
+            gh release upload v2.4 LiveBridge-2.4-release.apk LiveBridge-2.4-release.apk.sha256 --clobber
+          else
+            gh release create v2.4 \
+              LiveBridge-2.4-release.apk LiveBridge-2.4-release.apk.sha256 \
+              --title "LiveBridge 2.4 · 实况互通" \
+              --notes-file docs/RELEASE_NOTES_2.4.md \
+              --verify-tag
+          fi
