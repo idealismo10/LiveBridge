@@ -7,7 +7,6 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -25,16 +24,14 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -52,6 +49,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -63,7 +61,6 @@ import com.livebridge.core.VerifyLevel
 import com.livebridge.hdr.AppGraph
 import com.livebridge.hdr.MainViewModel
 import com.livebridge.hdr.R
-import com.livebridge.hdr.ui.rememberHaptics
 import com.livebridge.hdr.data.AppSettings
 import com.livebridge.hdr.data.ImportStore
 import com.livebridge.hdr.data.ReleaseInfo
@@ -71,8 +68,11 @@ import com.livebridge.hdr.data.UpdateChecker
 import com.livebridge.hdr.platform.CrashLogger
 import com.livebridge.hdr.platform.ExitKind
 import com.livebridge.hdr.platform.ExitRecord
+import com.livebridge.hdr.ui.components.ConfirmDialog
+import com.livebridge.hdr.ui.components.SectionCard
 import com.livebridge.hdr.ui.legal.LegalDoc
 import com.livebridge.hdr.ui.legal.LegalDocumentScreen
+import com.livebridge.hdr.ui.rememberHaptics
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -82,15 +82,16 @@ import java.util.Locale
 
 /**
  * 设置页：常用的只有输出目录和校验级别；HDR 标定参数和实验开关收在「高级」里，默认不显示。
- * 「隐私与数据」提供政策全文、清除数据、系统权限设置和撤回同意；「诊断」查看本机崩溃 / 异常退出记录。
+ * 「隐私与数据」提供政策全文、清除数据、系统权限设置和撤回同意；「诊断」默认收起，
+ * 只有想排查问题时才展开看本机的崩溃 / 异常退出记录。
  */
 @Composable
 fun SettingsScreen(viewModel: MainViewModel) {
     val settings by viewModel.settings.collectAsState()
     val context = LocalContext.current
-    val haptics = rememberHaptics()
     val scope = rememberCoroutineScope()
     var advanced by remember { mutableStateOf(false) }
+    var diagnosticsOpen by remember { mutableStateOf(false) }
     // 点开隐私政策 / 用户协议后覆盖显示全文，返回键回到设置页
     var openDoc by remember { mutableStateOf<LegalDoc?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
@@ -98,15 +99,18 @@ fun SettingsScreen(viewModel: MainViewModel) {
     var confirmWithdraw by remember { mutableStateOf(false) }
     // 诊断信息进入页面时读一次，不在组合过程中做磁盘 IO
     var crashCount by remember { mutableStateOf(0) }
+    var exitCount by remember { mutableStateOf(0) }
     var exitRecords by remember { mutableStateOf<List<ExitRecord>>(emptyList()) }
     var crashText by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
         val loaded = withContext(Dispatchers.IO) {
-            CrashLogger.crashFiles(context).size to CrashLogger.exitHistory(context).take(5)
+            val exits = CrashLogger.exitHistory(context)
+            Triple(CrashLogger.crashFiles(context).size, exits.size, exits.take(5))
         }
         crashCount = loaded.first
-        exitRecords = loaded.second
+        exitCount = loaded.second
+        exitRecords = loaded.third
     }
 
     val doc = openDoc
@@ -128,7 +132,7 @@ fun SettingsScreen(viewModel: MainViewModel) {
             top = statusTop + 16.dp,
             bottom = navBottom + 24.dp,
         ),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
             Text(
@@ -139,13 +143,18 @@ fun SettingsScreen(viewModel: MainViewModel) {
         }
 
         item {
-            SettingsSection(stringResource(R.string.settings_section_output), R.drawable.ic_folder) {
+            SectionCard(stringResource(R.string.settings_section_output), R.drawable.ic_folder) {
                 Text(
                     stringResource(R.string.settings_output_dir),
                     style = MaterialTheme.typography.bodyMedium,
                 )
+                Text(
+                    stringResource(R.string.settings_output_dir_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 Spacer(Modifier.height(6.dp))
-                OutputDirPicker(
+                OutputDirChoices(
                     current = settings.outputDir,
                     choices = AppSettings.OUTPUT_DIR_CHOICES,
                     onPick = { dir -> viewModel.updateSettings { s -> s.copy(outputDir = dir) } },
@@ -154,7 +163,7 @@ fun SettingsScreen(viewModel: MainViewModel) {
         }
 
         item {
-            SettingsSection(stringResource(R.string.settings_section_behavior), R.drawable.ic_check) {
+            SectionCard(stringResource(R.string.settings_section_behavior), R.drawable.ic_check) {
                 Text(
                     stringResource(R.string.settings_verify),
                     style = MaterialTheme.typography.bodyMedium,
@@ -165,16 +174,17 @@ fun SettingsScreen(viewModel: MainViewModel) {
                     levels.forEachIndexed { index, level ->
                         SegmentedButton(
                             selected = settings.verify == level,
-                            onClick = {
-                                haptics.click()
-                                viewModel.updateSettings { s -> s.copy(verify = level) }
-                            },
+                            onClick = { viewModel.updateSettings { s -> s.copy(verify = level) } },
                             shape = SegmentedButtonDefaults.itemShape(index, levels.size),
                             icon = {},
                             label = {
                                 Text(
                                     stringResource(
-                                        if (level == VerifyLevel.FULL) R.string.settings_verify_full else R.string.settings_verify_fast,
+                                        if (level == VerifyLevel.FULL) {
+                                            R.string.settings_verify_full
+                                        } else {
+                                            R.string.settings_verify_fast
+                                        },
                                     ),
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
@@ -187,20 +197,12 @@ fun SettingsScreen(viewModel: MainViewModel) {
         }
 
         item {
-            SettingsSection(stringResource(R.string.settings_section_privacy), R.drawable.ic_info) {
-                SettingsActionRow(stringResource(R.string.settings_privacy_policy)) {
-                    openDoc = LegalDoc.PRIVACY
-                }
-                SettingsActionRow(stringResource(R.string.settings_terms)) {
-                    openDoc = LegalDoc.TERMS
-                }
-                SettingsActionRow(stringResource(R.string.settings_clear_records)) {
-                    confirmClear = true
-                }
-                SettingsActionRow(stringResource(R.string.settings_clear_imports)) {
-                    confirmClearImports = true
-                }
-                SettingsActionRow(stringResource(R.string.settings_system_permissions)) {
+            SectionCard(stringResource(R.string.settings_section_privacy), R.drawable.ic_info) {
+                ActionRow(stringResource(R.string.settings_privacy_policy)) { openDoc = LegalDoc.PRIVACY }
+                ActionRow(stringResource(R.string.settings_terms)) { openDoc = LegalDoc.TERMS }
+                ActionRow(stringResource(R.string.settings_clear_records)) { confirmClear = true }
+                ActionRow(stringResource(R.string.settings_clear_imports)) { confirmClearImports = true }
+                ActionRow(stringResource(R.string.settings_system_permissions)) {
                     val intent = Intent(
                         Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                         Uri.fromParts("package", context.packageName, null),
@@ -209,141 +211,18 @@ fun SettingsScreen(viewModel: MainViewModel) {
                         Toast.makeText(context, R.string.settings_open_failed, Toast.LENGTH_SHORT).show()
                     }
                 }
-                SettingsActionRow(stringResource(R.string.settings_withdraw_consent)) {
+                ActionRow(stringResource(R.string.settings_withdraw_consent), destructive = true) {
                     confirmWithdraw = true
                 }
             }
         }
 
         item {
-            SettingsSection(stringResource(R.string.settings_section_diagnostics), R.drawable.ic_error) {
-                Text(
-                    stringResource(R.string.diagnostic_crash_count, crashCount),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                if (crashCount > 0) {
-                    Row(Modifier.fillMaxWidth()) {
-                        TextButton(
-                            onClick = {
-                                haptics.click()
-                                scope.launch {
-                                    crashText = withContext(Dispatchers.IO) {
-                                        CrashLogger.latestCrashText(context) ?: ""
-                                    }
-                                }
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 48.dp),
-                        ) {
-                            Text(
-                                stringResource(R.string.diagnostic_view),
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        TextButton(
-                            onClick = {
-                                haptics.click()
-                                scope.launch {
-                                    val intent = withContext(Dispatchers.IO) {
-                                        CrashLogger.shareIntent(context)
-                                    }
-                                    runCatching { context.startActivity(intent) }.onFailure {
-                                        Toast.makeText(context, R.string.diagnostic_share_failed, Toast.LENGTH_SHORT).show()
-                                    }
-                                }
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 48.dp),
-                        ) {
-                            Text(
-                                stringResource(R.string.diagnostic_share),
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        TextButton(
-                            onClick = {
-                                haptics.click()
-                                scope.launch {
-                                    crashCount = withContext(Dispatchers.IO) {
-                                        CrashLogger.clear(context)
-                                        CrashLogger.crashFiles(context).size
-                                    }
-                                    crashText = null
-                                }
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 48.dp),
-                        ) {
-                            Text(
-                                stringResource(R.string.diagnostic_clear),
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    stringResource(R.string.diagnostic_exit_title),
-                    style = MaterialTheme.typography.titleSmall,
-                )
-                if (exitRecords.isEmpty()) {
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        stringResource(R.string.diagnostic_exit_none),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                } else {
-                    exitRecords.forEach { record ->
-                        Column(
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 4.dp),
-                        ) {
-                            Text(
-                                stringResource(
-                                    R.string.diagnostic_exit_meta,
-                                    formatTime(record.timeMs),
-                                    stringResource(record.kind.labelRes()),
-                                ),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            val description = record.description
-                            Text(
-                                if (description.isBlank()) {
-                                    stringResource(R.string.diagnostic_exit_no_desc)
-                                } else {
-                                    description
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        item {
-            SettingsSection(stringResource(R.string.settings_section_advanced), R.drawable.ic_hdr) {
+            SectionCard(stringResource(R.string.settings_section_advanced), R.drawable.ic_hdr) {
                 SwitchRow(
                     label = stringResource(R.string.settings_advanced_toggle),
                     checked = advanced,
                     onChange = { advanced = it },
-                )
-                LinkRow(
-                    stringResource(R.string.settings_advanced_guide_github),
-                    stringResource(R.string.settings_advanced_guide_github_url),
-                )
-                LinkRow(
-                    stringResource(R.string.settings_advanced_guide_gitee),
-                    stringResource(R.string.settings_advanced_guide_gitee_url),
                 )
                 if (!advanced) {
                     Text(
@@ -403,11 +282,54 @@ fun SettingsScreen(viewModel: MainViewModel) {
                         checked = settings.keepVendorXmp,
                     ) { v -> viewModel.updateSettings { s -> s.copy(keepVendorXmp = v) } }
                 }
+                Spacer(Modifier.height(4.dp))
+                LinkRow(
+                    stringResource(R.string.settings_advanced_guide_github),
+                    stringResource(R.string.settings_advanced_guide_github_url),
+                )
+                LinkRow(
+                    stringResource(R.string.settings_advanced_guide_gitee),
+                    stringResource(R.string.settings_advanced_guide_gitee_url),
+                )
             }
         }
 
         item {
-            AboutCard(
+            DiagnosticsGroup(
+                crashCount = crashCount,
+                exitCount = exitCount,
+                exitRecords = exitRecords,
+                open = diagnosticsOpen,
+                onToggle = { diagnosticsOpen = !diagnosticsOpen },
+                onView = {
+                    scope.launch {
+                        crashText = withContext(Dispatchers.IO) {
+                            CrashLogger.latestCrashText(context) ?: ""
+                        }
+                    }
+                },
+                onShare = {
+                    scope.launch {
+                        val intent = withContext(Dispatchers.IO) { CrashLogger.shareIntent(context) }
+                        runCatching { context.startActivity(intent) }.onFailure {
+                            Toast.makeText(context, R.string.diagnostic_share_failed, Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                },
+                onClear = {
+                    scope.launch {
+                        crashCount = withContext(Dispatchers.IO) {
+                            CrashLogger.clear(context)
+                            CrashLogger.crashFiles(context).size
+                        }
+                        crashText = null
+                    }
+                },
+            )
+        }
+
+        item {
+            AboutGroup(
                 offlineMode = settings.offlineMode,
                 onOfflineModeChange = { on -> viewModel.updateSettings { it.copy(offlineMode = on) } },
             )
@@ -415,104 +337,53 @@ fun SettingsScreen(viewModel: MainViewModel) {
     }
 
     if (confirmClear) {
-        AlertDialog(
-            onDismissRequest = { confirmClear = false },
-            title = { Text(stringResource(R.string.settings_clear_records_title)) },
-            text = { Text(stringResource(R.string.settings_clear_records_desc)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        haptics.click()
-                        confirmClear = false
-                        viewModel.clearRecordsAndCache {
-                            Toast.makeText(context, R.string.settings_cleared_toast, Toast.LENGTH_SHORT).show()
-                        }
-                    },
-                    modifier = Modifier.heightIn(min = 48.dp),
-                ) {
-                    Text(stringResource(R.string.settings_clear_records_confirm))
+        ConfirmDialog(
+            title = stringResource(R.string.settings_clear_records_title),
+            text = stringResource(R.string.settings_clear_records_desc),
+            confirmLabel = stringResource(R.string.settings_clear_records_confirm),
+            destructive = true,
+            onConfirm = {
+                confirmClear = false
+                viewModel.clearRecordsAndCache {
+                    Toast.makeText(context, R.string.settings_cleared_toast, Toast.LENGTH_SHORT).show()
                 }
             },
-            dismissButton = {
-                TextButton(
-                    onClick = {
-                        haptics.click()
-                        confirmClear = false
-                    },
-                    modifier = Modifier.heightIn(min = 48.dp),
-                ) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            },
+            onDismiss = { confirmClear = false },
         )
     }
 
     if (confirmWithdraw) {
-        AlertDialog(
-            onDismissRequest = { confirmWithdraw = false },
-            title = { Text(stringResource(R.string.settings_withdraw_title)) },
-            text = { Text(stringResource(R.string.settings_withdraw_desc)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        haptics.click()
-                        confirmWithdraw = false
-                        // clearRecordsAndCache 的 onDone 在主线程回调，撤回后 StateFlow 变化会自动回到同意页
-                        viewModel.clearRecordsAndCache {
-                            AppGraph.consent.withdraw()
-                        }
-                    },
-                    modifier = Modifier.heightIn(min = 48.dp),
-                ) {
-                    Text(stringResource(R.string.settings_withdraw_confirm))
+        ConfirmDialog(
+            title = stringResource(R.string.settings_withdraw_title),
+            text = stringResource(R.string.settings_withdraw_desc),
+            confirmLabel = stringResource(R.string.settings_withdraw_confirm),
+            destructive = true,
+            onConfirm = {
+                confirmWithdraw = false
+                // clearRecordsAndCache 的 onDone 在主线程回调，撤回后 StateFlow 变化会自动回到同意页
+                viewModel.clearRecordsAndCache {
+                    AppGraph.consent.withdraw()
                 }
             },
-            dismissButton = {
-                TextButton(
-                    onClick = {
-                        haptics.click()
-                        confirmWithdraw = false
-                    },
-                    modifier = Modifier.heightIn(min = 48.dp),
-                ) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            },
+            onDismiss = { confirmWithdraw = false },
         )
     }
 
     if (confirmClearImports) {
-        AlertDialog(
-            onDismissRequest = { confirmClearImports = false },
-            title = { Text(stringResource(R.string.settings_clear_imports_title)) },
-            text = { Text(stringResource(R.string.settings_clear_imports_desc)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        haptics.click()
-                        confirmClearImports = false
-                        scope.launch {
-                            withContext(Dispatchers.IO) { ImportStore.clear(context) }
-                            viewModel.invalidateScan()
-                            Toast.makeText(context, R.string.settings_cleared_imports_toast, Toast.LENGTH_SHORT).show()
-                        }
-                    },
-                    modifier = Modifier.heightIn(min = 48.dp),
-                ) {
-                    Text(stringResource(R.string.settings_clear_imports_confirm))
+        ConfirmDialog(
+            title = stringResource(R.string.settings_clear_imports_title),
+            text = stringResource(R.string.settings_clear_imports_desc),
+            confirmLabel = stringResource(R.string.settings_clear_imports_confirm),
+            destructive = true,
+            onConfirm = {
+                confirmClearImports = false
+                scope.launch {
+                    withContext(Dispatchers.IO) { ImportStore.clear(context) }
+                    viewModel.invalidateScan()
+                    Toast.makeText(context, R.string.settings_cleared_imports_toast, Toast.LENGTH_SHORT).show()
                 }
             },
-            dismissButton = {
-                TextButton(
-                    onClick = {
-                        haptics.click()
-                        confirmClearImports = false
-                    },
-                    modifier = Modifier.heightIn(min = 48.dp),
-                ) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            },
+            onDismiss = { confirmClearImports = false },
         )
     }
 
@@ -534,10 +405,7 @@ fun SettingsScreen(viewModel: MainViewModel) {
             },
             confirmButton = {
                 TextButton(
-                    onClick = {
-                        haptics.click()
-                        crashText = null
-                    },
+                    onClick = { crashText = null },
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) {
                     Text(stringResource(R.string.result_close))
@@ -547,48 +415,26 @@ fun SettingsScreen(viewModel: MainViewModel) {
     }
 }
 
-@Composable
-private fun SettingsSection(
-    title: String,
-    iconRes: Int,
-    content: @Composable () -> Unit,
-) {
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    painterResource(iconRes),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(title, style = MaterialTheme.typography.titleMedium)
-            }
-            Spacer(Modifier.height(8.dp))
-            content()
-        }
-    }
-}
-
 /** 整行可点的设置项：左边标题，右边向右箭头；行高至少 48dp。 */
 @Composable
-private fun SettingsActionRow(title: String, onClick: () -> Unit) {
+private fun ActionRow(title: String, destructive: Boolean = false, onClick: () -> Unit) {
     val haptics = rememberHaptics()
     Row(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = 48.dp)
+            .clip(MaterialTheme.shapes.large)
             .clickable {
                 haptics.click()
                 onClick()
             }
-            .padding(vertical = 8.dp),
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             title,
             style = MaterialTheme.typography.bodyMedium,
+            color = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f),
         )
         Spacer(Modifier.width(8.dp))
@@ -649,39 +495,181 @@ private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Un
     }
 }
 
+/** 输出目录：直接把三个常用目录摆出来选，不用再点开下拉菜单。 */
 @Composable
-private fun OutputDirPicker(current: String, choices: List<String>, onPick: (String) -> Unit) {
+private fun OutputDirChoices(current: String, choices: List<String>, onPick: (String) -> Unit) {
     val haptics = rememberHaptics()
-    var expanded by remember { mutableStateOf(false) }
-    Box {
-        OutlinedButton(
-            onClick = {
-                haptics.click()
-                expanded = true
-            },
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp),
-        ) {
-            Text(current, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    val all = if (current in choices) choices else listOf(current) + choices
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        all.forEach { choice ->
+            val selected = choice == current
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(MaterialTheme.shapes.large)
+                    .selectable(
+                        selected = selected,
+                        onClick = {
+                            haptics.click()
+                            onPick(choice)
+                        },
+                        role = Role.RadioButton,
+                    )
+                    .heightIn(min = 48.dp)
+                    .padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(choice, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                if (selected) {
+                    Icon(
+                        painterResource(R.drawable.ic_check),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
         }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            choices.forEach { choice ->
-                DropdownMenuItem(
-                    text = { Text(choice) },
+    }
+}
+
+/** 诊断：默认只显示一行摘要，点开才看崩溃日志和最近的异常退出。 */
+@Composable
+private fun DiagnosticsGroup(
+    crashCount: Int,
+    exitCount: Int,
+    exitRecords: List<ExitRecord>,
+    open: Boolean,
+    onToggle: () -> Unit,
+    onView: () -> Unit,
+    onShare: () -> Unit,
+    onClear: () -> Unit,
+) {
+    val haptics = rememberHaptics()
+    SectionCard(stringResource(R.string.settings_section_diagnostics), R.drawable.ic_error) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(MaterialTheme.shapes.large)
+                .clickable {
+                    haptics.click()
+                    onToggle()
+                }
+                .heightIn(min = 48.dp)
+                .padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    stringResource(R.string.diagnostic_crash_count, crashCount),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Text(
+                    stringResource(R.string.diagnostic_exit_count, exitCount),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Icon(
+                painterResource(R.drawable.ic_expand_more),
+                contentDescription = stringResource(
+                    if (open) R.string.settings_diagnostics_collapse else R.string.settings_diagnostics_expand,
+                ),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .size(20.dp)
+                    .rotate(if (open) 180f else 0f),
+            )
+        }
+        if (!open) return@SectionCard
+
+        Spacer(Modifier.height(4.dp))
+        Text(
+            stringResource(R.string.settings_diagnostics_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (crashCount > 0) {
+            Row(Modifier.fillMaxWidth()) {
+                TextButton(
                     onClick = {
                         haptics.click()
-                        expanded = false
-                        onPick(choice)
+                        onView()
                     },
-                )
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp),
+                ) {
+                    Text(stringResource(R.string.diagnostic_view), maxLines = 1)
+                }
+                TextButton(
+                    onClick = {
+                        haptics.click()
+                        onShare()
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp),
+                ) {
+                    Text(stringResource(R.string.diagnostic_share), maxLines = 1)
+                }
+                TextButton(
+                    onClick = {
+                        haptics.click()
+                        onClear()
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp),
+                ) {
+                    Text(stringResource(R.string.diagnostic_clear), maxLines = 1)
+                }
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            stringResource(R.string.diagnostic_exit_title),
+            style = MaterialTheme.typography.titleSmall,
+        )
+        if (exitRecords.isEmpty()) {
+            Text(
+                stringResource(R.string.diagnostic_exit_none),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            exitRecords.forEach { record ->
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp),
+                ) {
+                    Text(
+                        stringResource(
+                            R.string.diagnostic_exit_meta,
+                            formatTime(record.timeMs),
+                            stringResource(record.kind.labelRes()),
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    val description = record.description
+                    Text(
+                        if (description.isBlank()) {
+                            stringResource(R.string.diagnostic_exit_no_desc)
+                        } else {
+                            description
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-private fun AboutCard(offlineMode: Boolean, onOfflineModeChange: (Boolean) -> Unit) {
+private fun AboutGroup(offlineMode: Boolean, onOfflineModeChange: (Boolean) -> Unit) {
     val context = LocalContext.current
     val haptics = rememberHaptics()
     val scope = rememberCoroutineScope()
@@ -693,17 +681,22 @@ private fun AboutCard(offlineMode: Boolean, onOfflineModeChange: (Boolean) -> Un
     var upToDate by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
 
-    SettingsSection(stringResource(R.string.settings_about), R.drawable.ic_info) {
-        Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleSmall)
+    SectionCard(stringResource(R.string.settings_about), R.drawable.ic_info) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(R.string.app_name),
+                style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                stringResource(R.string.settings_version, version ?: "-"),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         Spacer(Modifier.height(4.dp))
         Text(
             stringResource(R.string.settings_about_desc),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(4.dp))
-        Text(
-            stringResource(R.string.settings_version, version ?: "-"),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -788,10 +781,7 @@ private fun AboutCard(offlineMode: Boolean, onOfflineModeChange: (Boolean) -> Un
             },
             dismissButton = {
                 TextButton(
-                    onClick = {
-                        haptics.click()
-                        available = null
-                    },
+                    onClick = { available = null },
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) {
                     Text(stringResource(R.string.settings_update_later))
@@ -807,10 +797,7 @@ private fun AboutCard(offlineMode: Boolean, onOfflineModeChange: (Boolean) -> Un
             text = { Text(stringResource(R.string.settings_update_latest_desc, version ?: "-")) },
             confirmButton = {
                 TextButton(
-                    onClick = {
-                        haptics.click()
-                        upToDate = false
-                    },
+                    onClick = { upToDate = false },
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) {
                     Text(stringResource(R.string.dialog_ok))
@@ -826,10 +813,7 @@ private fun AboutCard(offlineMode: Boolean, onOfflineModeChange: (Boolean) -> Un
             text = { Text(stringResource(R.string.settings_update_failed_desc)) },
             confirmButton = {
                 TextButton(
-                    onClick = {
-                        haptics.click()
-                        failed = false
-                    },
+                    onClick = { failed = false },
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) {
                     Text(stringResource(R.string.dialog_ok))
@@ -847,12 +831,13 @@ private fun UpdateRow(offlineMode: Boolean, checking: Boolean, onClick: () -> Un
     Row(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = 48.dp)
+            .clip(MaterialTheme.shapes.large)
             .clickable(enabled = enabled) {
                 haptics.click()
                 onClick()
             }
-            .padding(vertical = 6.dp),
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (checking) {
@@ -905,13 +890,14 @@ private fun LinkRow(label: String, url: String) {
     Row(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = 48.dp)
+            .clip(MaterialTheme.shapes.large)
             .clickable {
                 haptics.click()
                 runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
                     .onFailure { Toast.makeText(context, R.string.settings_open_failed, Toast.LENGTH_SHORT).show() }
             }
-            .padding(vertical = 6.dp),
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(

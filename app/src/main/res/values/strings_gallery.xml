@@ -35,8 +35,6 @@
     <string name="gallery_click_open">打开详情</string>
 
     <!-- 相册顶部选项菜单的展开 / 收起 -->
-    <string name="gallery_options_collapsed">已收起，点击展开方向、筛选和排序</string>
-    <string name="gallery_options_expanded">已展开，点击收起方向、筛选和排序</string>
 
     <!-- 系统照片选择器导入（免相册权限） -->
     <string name="import_action">导入</string>
@@ -52,4 +50,17 @@
     <string name="import_failed_some">%1$d 个文件导入失败</string>
     <string name="import_skipped_some">跳过 %1$d 个不支持的文件</string>
     <string name="import_failed_toast">导入出错，请重试</string>
+
+    <!-- 新界面：日期分组、选择模式、空状态 -->
+    <string name="date_today">今天</string>
+    <string name="date_yesterday">昨天</string>
+    <string name="gallery_group_count">%1$d 张</string>
+    <string name="gallery_select">选择</string>
+    <string name="gallery_target_auto">自动</string>
+    <string name="gallery_view_history">查看记录</string>
+    <string name="empty_album_desc">用相机拍几张照片，或点右上角的导入按钮把已有的照片带进来。</string>
+    <string name="empty_filter_desc">换个筛选或方向看看，或者直接显示全部照片。</string>
+    <string name="empty_filter_show_all">显示全部照片</string>
+    <string name="selection_select_convertible">全选可转</string>
+    <string name="selection_cancel">取消选择</string>
 </resources>

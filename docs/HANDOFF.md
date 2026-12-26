@@ -31,6 +31,11 @@
 > 不新增权限、无新增组件，转换流程不变）；版本号 2.4（versionCode 14），同意版本 4 → 5；
 > debug / release（R8）构建通过；待真机验证。详见 `docs/RELEASE_2.4.md`。
 > 2026-12-24：2.4 已发布（`v2.4` 标签、Gitee / GitHub Release）；联系邮箱同步更新为 idealismo10@163.com。
+> 2026-12-27：2.5 完成界面重写（相册、看图器与详情、记录、设置、同意页、法务页）和一镜到底
+> （用稳定 API 自绘的转场，预测性返回手势驱动，不引入 SharedViewKit）；版本号 2.5（versionCode 15），
+> 同意版本保持 5，core 未改动；`core:test` 27 个测试、`lintDebug`（0 error）、debug / release 构建通过；
+> **未真机验证、未打标签、未发布**。
+> 详见 `docs/UI_NOTES.md`（问题清单与改动）和 `docs/RELEASE_2.5.md`（待验证清单）。
 > 一句话：把 vivo 老机型的实况照片和 XDR 照片转成国际标准格式（Motion Photo / Ultra HDR），让别的手机也能看。
 
 ## 1. 项目在哪
@@ -42,7 +47,8 @@
 | `app/` | Android 界面（Compose + M3 Expressive）+ 平台适配器 |
 | `docs/FINDINGS.md` | 实测字节级结构（vivo 尾块、标准格式参考、配对规则）——**先读这个** |
 | `docs/HDR_CALIBRATION.md` | HDR 标定：`G = 1 + maxGain × 蒙版值`，阈值 `maxGain > 0` |
-| `docs/UI_NOTES.md` | v0.1 界面重写的需求和完成情况 |
+| `docs/UI_NOTES.md` | 界面重写的需求和完成情况：v0.1（2026-12-20）和 2.5（2026-12-27） |
+| `docs/RELEASE_2.5.md` | 2.5 界面重写与一镜到底的范围、构建和**待真机验证清单** |
 | `docs/NEXT_VERSION.md` | **版本计划**：1.0 / 1.1 / 2.0 / 2.0.1 / 2.1 已实现范围、延后版本的候选功能难度评估 |
 | `docs/PRIVACY.md`、`docs/TERMS.md` | 隐私政策和用户协议（App 内全文在 `res/values/strings_legal.xml`，三处同步；2.0.1 起说明检查更新和完全离线模式） |
 | `docs/ADVANCED.md` | **高级功能说明**：HDR 标定参数、实验开关、校验级别和排错（App 设置 → 高级 里有 GitHub / Gitee 链接） |

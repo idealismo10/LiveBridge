@@ -6,6 +6,7 @@ import android.content.ContextWrapper
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -51,6 +52,8 @@ import com.livebridge.hdr.ui.rememberHaptics
 /**
  * 首启同意页：未同意当前版本隐私政策 / 用户协议前全屏显示，不进入主界面。
  * 点「同意」记录同意；点「不同意」直接退出且不记录任何决定，下次打开仍显示本页。
+ *
+ * 摘要和协议链接可以滚，「同意 / 不同意」固定在底部：小屏或大字体下也不会把按钮挤出屏幕。
  */
 @Composable
 fun ConsentScreen() {
@@ -73,77 +76,101 @@ fun ConsentScreen() {
         Column(
             Modifier
                 .fillMaxSize()
-                .safeDrawingPadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+                .safeDrawingPadding(),
         ) {
-            Spacer(Modifier.height(24.dp))
-            // 前景是矢量图，外面套一个青色圆形底（不能用 layer-list：Compose 的 painterResource 不支持）
-            Box(
+            Column(
                 Modifier
-                    .size(96.dp)
-                    .clip(CircleShape)
-                    .background(colorResource(R.color.ic_launcher_background)),
-                contentAlignment = Alignment.Center,
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Image(
-                    painter = painterResource(R.drawable.ic_launcher_foreground),
-                    contentDescription = null,
-                    modifier = Modifier.fillMaxSize(),
+                Spacer(Modifier.height(24.dp))
+                // 前景是矢量图，外面套一个青色圆形底（不能用 layer-list：Compose 的 painterResource 不支持）
+                Box(
+                    Modifier
+                        .size(96.dp)
+                        .clip(CircleShape)
+                        .background(colorResource(R.color.ic_launcher_background)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Image(
+                        painter = painterResource(R.drawable.ic_launcher_foreground),
+                        contentDescription = null,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+                Spacer(Modifier.height(24.dp))
+                Text(
+                    text = stringResource(R.string.consent_title),
+                    style = MaterialTheme.typography.headlineMedium,
+                    textAlign = TextAlign.Center,
                 )
-            }
-            Spacer(Modifier.height(24.dp))
-            Text(
-                text = stringResource(R.string.consent_title),
-                style = MaterialTheme.typography.headlineMedium,
-                textAlign = TextAlign.Center,
-            )
-            Spacer(Modifier.height(24.dp))
-            summary
-                .lines()
-                .filter { it.isNotBlank() }
-                .forEach { line -> SummaryRow(line) }
-            Spacer(Modifier.height(20.dp))
-            TextButton(onClick = { haptics.click(); openDoc = LegalDoc.PRIVACY }) {
-                Text(stringResource(R.string.consent_read_privacy))
-            }
-            TextButton(onClick = { haptics.click(); openDoc = LegalDoc.TERMS }) {
-                Text(stringResource(R.string.consent_read_terms))
-            }
-            Spacer(Modifier.height(20.dp))
-            Button(
-                onClick = {
-                    haptics.confirm()
-                    AppGraph.consent.accept()
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp),
-            ) {
-                Text(stringResource(R.string.consent_agree))
-            }
-            Spacer(Modifier.height(8.dp))
-            TextButton(
-                onClick = {
-                    haptics.reject()
-                    // 不同意时不处理分享进来的文件，避免下次正常打开时被补导入
-                    ShareInbox.clear()
-                    val activity = context.findActivity()
-                    if (activity != null) {
-                        // 正常路径：结束当前 Activity（单 Activity 应用，finish 即退出）
-                        activity.finish()
-                    } else {
-                        // 拿不到 Activity 时兜底结束进程，确保「不同意并退出」确实退出
-                        // （finishAffinity 同样是 Activity 的方法，拿不到实例就调用不了）
-                        android.os.Process.killProcess(android.os.Process.myPid())
+                Spacer(Modifier.height(24.dp))
+                summary
+                    .lines()
+                    .filter { it.isNotBlank() }
+                    .forEach { line -> SummaryRow(line) }
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TextButton(
+                        onClick = { haptics.click(); openDoc = LegalDoc.PRIVACY },
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) {
+                        Text(stringResource(R.string.consent_read_privacy))
                     }
-                },
-                modifier = Modifier
+                    TextButton(
+                        onClick = { haptics.click(); openDoc = LegalDoc.TERMS },
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) {
+                        Text(stringResource(R.string.consent_read_terms))
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+            }
+
+            Column(
+                Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 48.dp),
+                    .padding(horizontal = 24.dp, vertical = 16.dp),
             ) {
-                Text(stringResource(R.string.consent_disagree))
+                Button(
+                    onClick = {
+                        haptics.confirm()
+                        AppGraph.consent.accept()
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp),
+                ) {
+                    Text(stringResource(R.string.consent_agree))
+                }
+                Spacer(Modifier.height(8.dp))
+                TextButton(
+                    onClick = {
+                        haptics.reject()
+                        // 不同意时不处理分享进来的文件，避免下次正常打开时被补导入
+                        ShareInbox.clear()
+                        val activity = context.findActivity()
+                        if (activity != null) {
+                            // 正常路径：结束当前 Activity（单 Activity 应用，finish 即退出）
+                            activity.finish()
+                        } else {
+                            // 拿不到 Activity 时兜底结束进程，确保「不同意并退出」确实退出
+                            // （finishAffinity 同样是 Activity 的方法，拿不到实例就调用不了）
+                            android.os.Process.killProcess(android.os.Process.myPid())
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp),
+                ) {
+                    Text(stringResource(R.string.consent_disagree))
+                }
             }
         }
     }

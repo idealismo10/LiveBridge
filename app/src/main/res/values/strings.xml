@@ -8,9 +8,6 @@
     <string name="nav_gallery">相册</string>
     <string name="nav_history">记录</string>
     <string name="nav_settings">设置</string>
-    <string name="tab_gallery">相册</string>
-    <string name="tab_history">记录</string>
-    <string name="tab_settings">设置</string>
 
     <!-- 相册页 -->
     <string name="gallery_title">实况互通</string>
@@ -28,7 +25,6 @@
     <string name="filter_live">实况</string>
     <string name="filter_hdr">HDR</string>
     <string name="filter_shared">分享</string>
-    <string name="gallery_sort">排序</string>
     <string name="sort_time_desc">时间：晚到早</string>
     <string name="sort_time_asc">时间：早到晚</string>
     <string name="sort_name_asc">名称：A → Z</string>
@@ -48,6 +44,8 @@
     <string name="share_import_failed">导入分享的文件失败</string>
     <string name="share_import_video_only">已导入 %1$d 个视频；未找到同名 JPG，请同时选择同名的 JPG 和 MP4</string>
     <string name="action_cancel">取消</string>
+    <string name="action_expand">展开</string>
+    <string name="action_collapse">收起</string>
     <string name="action_back">返回</string>
     <string name="convert_n">转换 %1$d 张</string>
 
@@ -65,7 +63,6 @@
     <!-- 方向开关 / 多选 / 转换进度 -->
     <string name="direction_forward_hint">转成别的手机也能看的格式，HDR 也能转</string>
     <string name="direction_reverse_hint">把别处拍的实况拆回 vivo 双文件（公版 HDR 会保留）</string>
-    <string name="gallery_forward_target">公版目标</string>
     <string name="selection_summary">已选 %1$d 张 · 可转 %2$d 张</string>
     <string name="selection_some_skipped">有 %1$d 张在当前方向不能转</string>
     <string name="badge_vivo">vivo</string>
@@ -79,11 +76,6 @@
     <string name="queue_dismiss">知道了</string>
 
     <!-- 详情页摘要 -->
-    <string name="detail_section_summary">这张照片</string>
-    <string name="detail_what">这是什么</string>
-    <string name="detail_direction">当前方向</string>
-    <string name="detail_will_be">会转成</string>
-    <string name="detail_cannot">不能转</string>
     <string name="detail_convert">转换这一张</string>
     <string name="detail_convert_again">再转一次</string>
     <string name="detail_retry">重试</string>
@@ -105,7 +97,6 @@
     <string name="detail_why_hdr_one_way">这张 Ultra HDR 没有配对视频，无法转成 vivo 双文件（HDR 不会转成 vivo XDR）</string>
     <string name="detail_why_target_not_applicable">当前公版目标不适用于这张照片，换一个公版目标或选「自动」</string>
     <string name="detail_why_plain">这是普通照片，不需要转换</string>
-    <string name="detail_compat_title">兼容提示</string>
     <string name="detail_compat_motion">对方设备支持 Motion Photo / 动态照片时能看到实况；部分聊天软件会把它压成静态图，发送原图更可靠。</string>
     <string name="detail_compat_ultra_hdr">支持 Ultra HDR 的手机和相册会显示 HDR 提亮；旧设备或不支持的 App 会按普通 SDR 照片显示。</string>
     <string name="detail_compat_ultra_hdr_motion">对方需要同时支持 Ultra HDR 和 Motion Photo；只支持其中一项时，可能只能看到静态 HDR 或普通实况。</string>
@@ -122,11 +113,10 @@
     <string name="settings_advanced_guide_gitee_url">https://gitee.com/idealismo10/LiveBridge/blob/main/docs/ADVANCED.md</string>
 
     <!-- 详情页 -->
-    <string name="detail_title">照片详情</string>
     <string name="detail_loading">正在解析…</string>
+    <string name="detail_decode_failed">这张照片的预览解码失败</string>
     <string name="detail_sdr">SDR 原图</string>
     <string name="detail_hdr">HDR 效果</string>
-    <string name="detail_play_live">长按预览实况</string>
     <string name="detail_live_play">播放实况</string>
     <string name="detail_live_stop">停止实况</string>
     <string name="detail_live_failed">无法播放实况视频</string>
@@ -170,21 +160,11 @@
     <string name="value_unknown">未知</string>
 
     <!-- 校验 / 结果 -->
-    <string name="check_title">四关校验</string>
-    <string name="check_passed">通过</string>
-    <string name="check_failed">未通过</string>
-    <string name="check_passed_kind">%1$s 通过</string>
-    <string name="check_failed_kind">%1$s 未通过</string>
     <string name="check_ok">通过</string>
     <string name="check_no">未通过</string>
-    <string name="result_ok">转换成功</string>
-    <string name="result_fail">转换失败</string>
-    <string name="result_success">转换成功</string>
-    <string name="result_failure">转换失败</string>
     <string name="result_close">关闭</string>
     <string name="dialog_ok">知道了</string>
     <string name="cancel">取消</string>
-    <string name="outputs_count">输出 %1$d 个文件</string>
 
     <!-- 记录页 -->
     <string name="history_title">记录</string>
@@ -196,11 +176,9 @@
     <string name="history_delete_confirm">删除</string>
     <string name="history_delete_failed">删除失败，请稍后再试</string>
     <string name="history_summary">%1$s · %2$s</string>
-    <string name="history_outputs">输出 %1$d 个</string>
     <string name="history_checks">校验 %1$d/%2$d</string>
     <string name="history_session_summary">转换 %1$d 项 · 输出 %2$d 个</string>
     <string name="history_folder_count">%1$d 项</string>
-    <string name="history_folder_open">打开这次转换</string>
     <string name="history_select">选择</string>
     <string name="history_selected_summary">已选 %1$d 项 · 输出 %2$d 个</string>
     <string name="history_share_selected">转发</string>
@@ -212,7 +190,7 @@
     <string name="history_originals_kept">有 %1$d 项的输出文件已不在，对应原文件已保留。</string>
     <string name="history_originals_delete">删除原文件</string>
     <string name="history_originals_delete_title">删除这批原文件？</string>
-    <string name="history_originals_delete_desc">将删除以下 %1$d 个原文件。已转换的输出文件不受影响；系统会再确认一次。</string>
+    <string name="history_originals_delete_desc">将删除以下 %1$d 个原文件。已转换的输出文件不受影响；相册里的原片系统会再确认一次，应用内导入副本直接删除。</string>
     <string name="history_originals_delete_confirm">删除原文件</string>
     <string name="history_originals_import_copy_line">%1$s（应用内导入副本，直接删除）</string>
     <string name="history_originals_deleted_toast">已删除 %1$d 个原文件</string>
@@ -253,4 +231,19 @@
     <string name="settings_update_latest_desc">当前版本 %1$s 已是最新。</string>
     <string name="settings_update_failed_title">检查更新失败</string>
     <string name="settings_update_failed_desc">无法连接 Gitee，请检查网络后再试；也可以开启完全离线模式。</string>
+
+    <!-- 详情页：转换卡片 -->
+    <string name="detail_conversion_title">这次会转成</string>
+    <string name="detail_not_convertible">这张在当前方向下不能转换，原因见上面。</string>
+
+    <!-- 记录页：新界面 -->
+    <string name="history_empty_desc">转换完成后，输出文件会按每次转换出现在这里。</string>
+    <string name="history_output_files_title">输出文件</string>
+
+    <!-- 设置页：新界面 -->
+    <string name="settings_output_dir_desc">转换结果保存到这里；改目录只影响之后的转换。</string>
+    <string name="diagnostic_exit_count">最近异常退出 %1$d 条</string>
+    <string name="settings_diagnostics_hint">只有 App 异常退出时才会留下日志，不会自动上传。</string>
+    <string name="settings_diagnostics_expand">展开诊断</string>
+    <string name="settings_diagnostics_collapse">收起诊断</string>
 </resources>

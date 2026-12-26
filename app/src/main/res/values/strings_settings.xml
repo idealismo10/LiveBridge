@@ -18,7 +18,7 @@
     <string name="settings_open_failed">无法打开系统设置</string>
     <string name="settings_withdraw_consent">撤回同意</string>
     <string name="settings_withdraw_title">撤回同意？</string>
-    <string name="settings_withdraw_desc">撤回后会清除同意状态、转换记录和缓存，下次打开要重新同意。</string>
+    <string name="settings_withdraw_desc">撤回后会清除同意状态、转换记录和缓存，并立即回到同意页。</string>
     <string name="settings_withdraw_confirm">撤回</string>
 
     <!-- 设置页：诊断（崩溃 / ANR 记录） -->

@@ -15,6 +15,8 @@
 > 应用内二次确认 + Android 系统删除确认；Android 10 逐个授权；不新增权限）。版本号 2.4（versionCode 14），
 > 同意版本 4 → 5；详见 `docs/RELEASE_2.4.md`。用户反馈里同一条的第 2 点（文件时间对齐 EXIF）已在 2.3 完成。
 > 2026-12-24：2.4 已发布（`v2.4` 标签、Gitee / GitHub Release），联系邮箱更新为 idealismo10@163.com；详见 `docs/RELEASE_2.4.md`。
+> 2026-12-27：2.5 代码已实现（**未真机验证、未发布**）：界面重写 + 一镜到底（自绘转场，不引入 SharedViewKit）；
+> 版本号 2.5（versionCode 15），同意版本保持 5；详见 `docs/UI_NOTES.md`、`docs/RELEASE_2.5.md`。
 
 ## 1.0 已实现（2026-12-20）
 
@@ -128,6 +130,17 @@
 - **相册顶部菜单可收起**：方向 / 公版目标 / 筛选 / 排序改为可折叠区域，默认收起成一行当前选择摘要（如「vivo → 公版 · 全部 · 时间：晚到早」），点击展开完整控件、再点收起；展开状态用 `rememberSaveable` 保留在本页组合内，切页签或重启回到默认收起。新增 `GalleryOptions`（`GalleryScreen.kt`）与 `gallery_options_collapsed` / `gallery_options_expanded` 无障碍状态文案，折叠行热区 ≥ 48dp。
 - **其余不变**：2.2 没有新增权限、第三方组件或信息处理场景，同意版本保持 4；隐私政策 / 用户协议只同步当前版本号。
 
+## 2.5 开发内容（2026-12-27，未真机验证、未发布）
+
+当前版本 **2.5**（`versionCode = 15`、`versionName = "2.5"`），代码已实现，debug / release 构建通过，core 27 个测试通过，
+`lintDebug` 0 error；
+**没有在真机上验证**，没有打标签、没有发布。待验证清单见 `docs/RELEASE_2.5.md`。
+
+- **界面重写**：相册页（标题和选项随网格滚动、状态条固定、按日分组、带计数的筛选芯片、显式多选、导入面板、转完可跳记录）、看图器与详情页（预览区固定、信息面板可滚、操作栏固定；转换卡片；不能转时说明原因）、记录页（批次列表、批次详情、输出预览改用同一个看图器）、设置页（分区卡片、输出目录直接列出、诊断默认收起）、同意页（按钮固定底部）、法务页（正文可选中复制）。问题清单和逐页改动见 `docs/UI_NOTES.md`。
+- **一镜到底**：相册 / 记录里的缩略图和看图器预览区之间连续变形，系统返回手势的进度驱动同一段动画；找不到起点格子时退化成整页淡入淡出。用稳定 API 自绘，没有用实验性的 `SharedTransitionLayout`，也没有引入 SharedViewKit AAR。
+- **合规**：不新增权限、第三方 SDK 或联网行为，同意版本保持 5；隐私政策 / 用户协议 / App 内法务文本同步版本号并补一段 2.5 说明（`docs/PRIVACY.md`、`docs/TERMS.md`、`res/values/strings_legal.xml`）。
+- **没动的**：core、权限申请流程、扫描、转换、导入、分享面板的逻辑。
+
 ## 2.0 延后 / 后续版本候选（选型与难度评估）
 
 下表是 1.1 时对候选功能的难度评估：第 3 项已在 2.0 完成，第 6 项材料已准备，
@@ -140,7 +153,7 @@
 | # | 功能 | 难度 | 主要工作与风险 |
 |---|---|---|---|
 | 1 | **局域网互传（LocalSend 兼容）** | 中高（约 2–4 个开发日） | 草稿 `/root/workspace/tmp/share-draft/` 已有发现、TLS 自签证书、HTTP 服务/客户端、互传服务和界面，共约 1600 行但未编译；要接入 NanoHTTPD + BouncyCastle 依赖、INTERNET / Wi-Fi 组播权限、前台服务、入口和文案；需另一台设备装官方 LocalSend 对测；隐私政策要加局域网传输并提 `CURRENT_VERSION`，用户需重新同意。 |
-| 2 | **一镜到底 / 无缝动画** | 高（约 2–4 个开发日） | SharedViewKit 是闭源 AAR，只支持 View 的 Activity 间转场；要把 Compose 详情页拆成独立 Activity/View 接入，仓库还是 HTTP 内测 Nexus，还有动态版本、设备能力回退、接口变更和审核/维护风险。Demo 在 `/root/workspace/tmp/SharedViewDemo/`。 |
+| 2 | **一镜到底 / 无缝动画** | 高（约 2–4 个开发日） | **已在 2.5 实现**：没有用 SharedViewKit（闭源 AAR、只支持 View 的 Activity 间转场），改用稳定 API 自绘（位置测量 + 手写插值 + 预测性返回进度驱动）。原评估保留：SharedViewKit 仓库是 HTTP 内测 Nexus，有动态版本、设备能力回退、接口变更和审核/维护风险。Demo 在 `/root/workspace/tmp/SharedViewDemo/`。 |
 | 3 | **系统照片选择器** | 中（约 1–2 天） | 接入 `PickVisualMedia` 做免权限导入和「从其它文件夹导入」；要处理 JPG+MP4 配对、URI 流式复制、导入后扫描、与现有 MediaStore 权限路径共存，并测 Android 10 兜底。 |
 | 4 | **iPhone 实况（HEIC + MOV）导入 / 导出** | 高（约 3–5 天，导出有可行性风险） | 要识别 HEIC+MOV 配对、读/写 Apple 实况元数据；Android 可解码 HEIC，但编码 HEIC 不可靠，导出回 iPhone 可识别的实况可能需要额外编码/重封装，兼容性风险大。 |
 | 5 | **传输中断续传和校验** | 中高（共享模块完成后约 1–2 天） | 依赖第 1 项；LocalSend 协议本身对续传支持有限，要设计分块/重试和 SHA-256 校验，与官方客户端兼容并测断网/切 Wi-Fi。 |

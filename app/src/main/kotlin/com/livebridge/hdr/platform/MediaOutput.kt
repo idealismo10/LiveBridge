@@ -109,8 +109,13 @@ class MediaOutput(context: Context) {
     fun delete(outputs: List<OutputRef>): Boolean {
         var all = true
         for (o in outputs) {
-            val ok = runCatching { resolver.delete(Uri.parse(o.uri), null, null) > 0 }.getOrDefault(false)
-            if (!ok) all = false
+            val uri = runCatching { Uri.parse(o.uri) }.getOrNull()
+            val deleted = uri != null &&
+                runCatching { resolver.delete(uri, null, null) > 0 }.getOrDefault(false)
+            // 文件本来就已经不在（用户删过、清理工具清过、MediaStore 行失效）也当作删掉了，
+            // 否则这条记录会永远删不掉。
+            val alreadyGone = if (o.path.isNotEmpty()) !File(o.path).isFile else uri == null
+            if (!deleted && !alreadyGone) all = false
         }
         return all
     }

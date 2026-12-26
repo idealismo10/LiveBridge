@@ -31,9 +31,12 @@ object ThumbnailLoader {
 
     private val io = Dispatchers.IO.limitedParallelism(4)
 
+    /** 只查缓存、不解码：给已经在内存里的缩略图一个同步初值，格子重新进入屏幕时不会先白一下。 */
+    fun cached(uri: Uri?, file: File?, targetPx: Int): Bitmap? = cache.get(key(uri, file, targetPx))
+
     /** 缓存命中直接返回；否则切到 IO 线程解码。协程取消后结果会被丢弃（解码线程不可中断）。 */
     suspend fun load(context: Context, uri: Uri?, file: File?, targetPx: Int): Bitmap? {
-        val key = "${uri?.toString() ?: file?.absolutePath}@$targetPx"
+        val key = key(uri, file, targetPx)
         cache.get(key)?.let { return it }
         return withContext(io) {
             coroutineContext.ensureActive()
@@ -48,13 +51,11 @@ object ThumbnailLoader {
 
     fun clear() = cache.evictAll()
 
+    private fun key(uri: Uri?, file: File?, targetPx: Int): String =
+        "${uri?.toString() ?: file?.absolutePath}@$targetPx"
+
     private fun decode(context: Context, uri: Uri?, file: File?, targetPx: Int): Bitmap? {
-        val source = when {
-            uri != null -> ImageDecoder.createSource(context.contentResolver, uri)
-            file != null -> ImageDecoder.createSource(file)
-            else -> return null
-        }
-        return runCatching {
+        fun from(source: ImageDecoder.Source): Bitmap? = runCatching {
             // 只有 (Source) 和 (Source, OnHeaderDecodedListener) 两个重载，没有 CancellationSignal 版
             ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
                 decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
@@ -68,5 +69,17 @@ object ThumbnailLoader {
                 }
             }
         }.getOrNull()
+
+        // 先按 MediaStore 的 uri 解；uri 失效（行已删、权限被收回）时退回文件路径。
+        // 这个函数在 IO 线程里跑，文件是否存在也在这里判断。
+        if (uri != null) {
+            val source = runCatching { ImageDecoder.createSource(context.contentResolver, uri) }.getOrNull()
+            if (source != null) from(source)?.let { return it }
+        }
+        if (file != null && file.isFile) {
+            val source = runCatching { ImageDecoder.createSource(file) }.getOrNull()
+            if (source != null) from(source)?.let { return it }
+        }
+        return null
     }
 }

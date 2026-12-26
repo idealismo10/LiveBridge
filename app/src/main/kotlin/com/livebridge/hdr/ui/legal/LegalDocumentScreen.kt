@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -17,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.livebridge.hdr.R
 import com.livebridge.hdr.ui.rememberHaptics
 
@@ -47,14 +49,23 @@ fun LegalDocumentScreen(doc: LegalDoc, onBack: () -> Unit) {
             )
         },
     ) { padding ->
-        Column(
+        // 长文本：行距放宽一点，正文可以选中复制（方便把某一条发给别人看）。
+        SelectionContainer(
             Modifier
                 .padding(padding)
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 12.dp),
+                .fillMaxSize(),
         ) {
-            Text(stringResource(doc.bodyRes), style = MaterialTheme.typography.bodyMedium)
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+            ) {
+                Text(
+                    stringResource(doc.bodyRes),
+                    style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 24.sp),
+                )
+            }
         }
     }
 }

@@ -112,6 +112,10 @@ class MainViewModel {
     private val _selected = MutableStateFlow<Set<String>>(emptySet())
     val selected: StateFlow<Set<String>> = _selected.asStateFlow()
 
+    /** 多选模式：长按一张照片、点「选择」或分享导入后进入；取消选择或转换后退出。 */
+    private val _selectionMode = MutableStateFlow(false)
+    val selectionMode: StateFlow<Boolean> = _selectionMode.asStateFlow()
+
     private val _detail = MutableStateFlow(DetailState())
     val detail: StateFlow<DetailState> = _detail.asStateFlow()
 
@@ -122,6 +126,12 @@ class MainViewModel {
     /** 应用内分享面板（悬浮小窗模式）；null 表示不显示。 */
     private val _sharePanel = MutableStateFlow<SharePanelState?>(null)
     val sharePanel: StateFlow<SharePanelState?> = _sharePanel.asStateFlow()
+
+    /** 上一次 openOutputDetail 请求的输出集合；用来判断「同一个输出不用重新加载」。 */
+    private var outputRequestKey: String? = null
+    private var detailJob: Job? = null
+    /** 每次新的详情请求加一；旧请求回来时发现代号变了就丢弃结果。 */
+    private var detailGeneration = 0
 
     private val scanDoneCallbacks = ArrayList<(List<GalleryItem>) -> Unit>()
     private var lastScanAccess: GalleryAccess? = null
@@ -199,6 +209,7 @@ class MainViewModel {
             current.targetFor(item.item) != null &&
                 !(item.item.flavor.isVivo && item.item.flavor.hasMotion && item.item.video == null)
         }.mapTo(HashSet()) { it.key }
+        _selectionMode.value = _selected.value.isNotEmpty()
         ShareDebug.write(
             appContext,
             "showShared direction=${current.direction} forwardTarget=${current.forwardTarget} " +
@@ -232,16 +243,28 @@ class MainViewModel {
         clearSelection()
     }
 
+    fun enterSelectionMode() {
+        _selectionMode.value = true
+    }
+
     fun toggleSelection(key: String) {
+        _selectionMode.value = true
         _selected.update { if (key in it) it - key else it + key }
     }
 
-    fun selectAll(visible: List<GalleryItem>) {
-        _selected.value = visible.mapTo(HashSet()) { it.key }
+    /** 全选当前筛选下能转的照片：选中的就是点「转换」会转的那些。 */
+    fun selectAllConvertible(visible: List<GalleryItem>) {
+        val current = settings.value
+        _selectionMode.value = true
+        _selected.value = visible
+            .filter { current.targetFor(it.item) != null }
+            .mapTo(HashSet()) { it.key }
     }
 
+    /** 取消选择并退出多选模式。 */
     fun clearSelection() {
         _selected.value = emptySet()
+        _selectionMode.value = false
     }
 
     // ---------- 合规 ----------
@@ -282,13 +305,25 @@ class MainViewModel {
 
     fun openDetail(item: GalleryItem) {
         val current = _detail.value
-        if (current.item?.key == item.key && (current.loading || current.report != null)) return
-        loadDetail(item)
+        val existing = current.item
+        // 同一张照片、同一段配对视频已经在加载或已经加载好就不重来；
+        // 补选配对视频后 video 路径变了，要重新识别，实况预览才会出现。
+        val sameItem = existing != null &&
+            existing.key == item.key &&
+            existing.item.video?.absolutePath == item.item.video?.absolutePath
+        if (sameItem && (current.loading || current.report != null)) return
+        loadDetail(item, beginDetailRequest())
     }
 
     /** 记录页点击转换条目：把输出文件（JPG，必要时带配对 MP4）当成预览对象加载。 */
     fun openOutputDetail(outputs: List<OutputRef>) {
-        scope.launch {
+        // 同一个输出已经在加载或已经加载好就不再重来（旋转后重建、重复进入都会走到这里）。
+        val key = outputs.joinToString("|") { it.uri }
+        val current = _detail.value
+        if (key == outputRequestKey && (current.loading || current.report != null)) return
+        outputRequestKey = key
+        val generation = beginDetailRequest()
+        detailJob = scope.launch {
             _detail.value = DetailState(loading = true)
             val item = withContext(Dispatchers.IO) {
                 val jpg = outputs.firstOrNull { it.mime.startsWith("image/") }
@@ -314,49 +349,87 @@ class MainViewModel {
                 }
                 GalleryItem(scan, null)
             }
+            if (generation != detailGeneration) return@launch
             if (item == null) {
                 _detail.update { it.copy(loading = false, error = "无法解析这个文件") }
             } else {
-                loadDetail(item)
+                _detail.value = DetailState(item = item, loading = true)
+                fillDetail(item, generation)
             }
         }
     }
 
-    private fun loadDetail(item: GalleryItem) {
-        _detail.value = DetailState(item = item, loading = true)
-        scope.launch {
-            val report = withContext(Dispatchers.IO) {
-                runCatching { com.livebridge.core.LiveBridge.probe(item.item.file, item.item.video) }.getOrNull()
-            }
-            if (report == null) {
-                _detail.update { it.copy(loading = false, error = "无法解析这个文件") }
-                return@launch
-            }
-            val sdr = withContext(Dispatchers.IO) {
-                runCatching { AndroidPixelDecoder.decodeBitmap(item.item.file, DETAIL_PREVIEW_EDGE) }.getOrNull()
-            }
-            _detail.update { it.copy(loading = false, report = report, sdr = sdr) }
-            if (report.flavor.hasHdr) {
-                val simulated = HdrPreviewLoader.simulate(
-                    context = appContext,
-                    file = item.item.file,
-                    report = report,
-                    params = settings.value.toHdrParams(),
-                    minMaxGain = settings.value.minMaxGain,
+    private fun loadDetail(item: GalleryItem, generation: Int) {
+        val previous = _detail.value
+        // 同一张照片只是补了配对视频：留着已经解好的图和报告，只把 loading 置回去，
+        // 免得预览闪一下「加载中」、停在 HDR 页的用户被弹回 SDR 页。
+        _detail.value = if (previous.item?.key == item.key) {
+            previous.copy(item = item, loading = true, error = null)
+        } else {
+            DetailState(item = item, loading = true)
+        }
+        detailJob = scope.launch { fillDetail(item, generation) }
+    }
+
+    /**
+     * 解析 + 解码 + 模拟 HDR。每一步回来都先核对请求代号：
+     * 期间如果看图器已经关了、或者换成了另一张照片，旧结果直接丢弃，
+     * 免得把上一张的图和报告套到新条目上，也免得位图在关页后继续留在内存里。
+     */
+    private suspend fun fillDetail(item: GalleryItem, generation: Int) {
+        val report = withContext(Dispatchers.IO) {
+            runCatching { com.livebridge.core.LiveBridge.probe(item.item.file, item.item.video) }.getOrNull()
+        }
+        if (generation != detailGeneration) return
+        if (report == null) {
+            _detail.update { it.copy(loading = false, error = "无法解析这个文件") }
+            return
+        }
+        val sdr = withContext(Dispatchers.IO) {
+            runCatching { AndroidPixelDecoder.decodeBitmap(item.item.file, DETAIL_PREVIEW_EDGE) }.getOrNull()
+        }
+        if (generation != detailGeneration) return
+        _detail.update {
+            it.copy(
+                loading = false,
+                report = report,
+                // 重新解码失败时沿用上一张同文件的图；两张都没有才报「解码失败」，
+                // 不然预览区会一直停在「正在解析」。
+                sdr = sdr ?: it.sdr,
+                simulated = if (report.flavor.hasHdr) it.simulated else null,
+                previewError = null,
+                error = if (sdr == null && it.sdr == null) {
+                    appContext.getString(R.string.detail_decode_failed)
+                } else {
+                    null
+                },
+            )
+        }
+        if (report.flavor.hasHdr) {
+            val simulated = HdrPreviewLoader.simulate(
+                context = appContext,
+                file = item.item.file,
+                report = report,
+                params = settings.value.toHdrParams(),
+                minMaxGain = settings.value.minMaxGain,
+            )
+            if (generation != detailGeneration) return
+            _detail.update {
+                it.copy(
+                    simulated = simulated,
+                    previewError = if (simulated == null) "没有可模拟的 HDR 信息" else null,
                 )
-                _detail.update {
-                    it.copy(
-                        simulated = simulated,
-                        previewError = if (simulated == null) "没有可模拟的 HDR 信息" else null,
-                    )
-                }
-            } else {
-                _detail.update { it.copy(previewError = "这张照片没有 HDR 信息") }
             }
+        } else {
+            _detail.update { it.copy(simulated = null, previewError = "这张照片没有 HDR 信息") }
         }
     }
 
     fun closeDetail() {
+        detailGeneration++
+        detailJob?.cancel()
+        detailJob = null
+        outputRequestKey = null
         _detail.value = DetailState()
     }
 
@@ -479,6 +552,13 @@ class MainViewModel {
 
     fun updateSettings(transform: (AppSettings) -> AppSettings) {
         AppGraph.settings.update(transform)
+    }
+
+    /** 开始一次新的详情加载：取消上一次，并返回新的请求代号。 */
+    private fun beginDetailRequest(): Int {
+        detailJob?.cancel()
+        detailJob = null
+        return ++detailGeneration
     }
 
     companion object {

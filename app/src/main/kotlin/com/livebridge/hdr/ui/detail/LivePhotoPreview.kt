@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -120,6 +121,8 @@ class LivePhotoState(
 
     private var pressed = false
     private var job: Job? = null
+    /** 内嵌视频的提取任务还在跑（松手也不取消）：这时再按住就等它，不重复起任务。 */
+    private var extracting = false
 
     init {
         videoFile = item.item.video?.takeIf { it.isFile }
@@ -142,8 +145,12 @@ class LivePhotoState(
         }
         if (preparing) return
         preparing = true
+        // 上一次提取还在跑（松手不会取消它）：等它，别再起一个任务抢同一个临时文件。
+        if (extracting) return
+        extracting = true
         job = scope.launch {
             val file = withContext(Dispatchers.IO) { preparePlayableVideo(context, item) }
+            extracting = false
             preparing = false
             LivePreviewLog.write(context, "preparePlayableVideo result=${file?.absolutePath} len=${file?.length()}")
             if (file != null) {
@@ -160,6 +167,9 @@ class LivePhotoState(
         pressed = false
         playing = false
         frameReady = false
+        // 提取内嵌视频的任务不取消：让它跑完把结果缓存下来，下次按住立刻播放。
+        // 取消会和下一次按住并发写同一个临时文件，反而可能误报「无法播放实况」。
+        preparing = false
         LivePreviewLog.write(context, "pressEnd")
     }
 
@@ -172,6 +182,7 @@ class LivePhotoState(
         pressed = false
         playing = false
         frameReady = false
+        preparing = false
     }
 
     fun markFrameReady() {
@@ -191,6 +202,8 @@ class LivePhotoState(
         pressed = false
         playing = false
         frameReady = false
+        preparing = false
+        extracting = false
         job?.cancel()
         job = null
     }
@@ -215,12 +228,14 @@ fun rememberLivePhotoState(item: GalleryItem?): LivePhotoState? {
  */
 fun Modifier.livePhotoLongPress(
     enabled: Boolean,
+    /** 状态实例换了（换了一张照片 / 配上了视频）就重新挂手势，免得操作到旧状态。 */
+    key: Any? = Unit,
     onStart: () -> Unit,
     onEnd: () -> Unit,
 ): Modifier = if (!enabled) {
     this
 } else {
-    pointerInput(Unit) {
+    pointerInput(key) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
             val releasedEarly = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
@@ -245,10 +260,9 @@ fun Modifier.livePhotoLongPress(
     }
 }
 
-/** 预览区覆盖层：未播放时提示“长按预览”，播放中显示视频，结束后回到静态图。 */
+/** 预览区覆盖层：播放中显示视频，结束后回到静态图；播放按钮在 [LivePhotoChip]。 */
 @Composable
 fun LivePhotoLayer(state: LivePhotoState, modifier: Modifier = Modifier) {
-    val haptics = rememberHaptics()
     Box(modifier) {
         val file = state.videoFile
         if (state.playing && file != null) {
@@ -295,41 +309,49 @@ fun LivePhotoLayer(state: LivePhotoState, modifier: Modifier = Modifier) {
                 }
             }
         }
-        val liveActionLabel = stringResource(
-            if (state.playing || state.preparing) R.string.detail_live_stop else R.string.detail_live_play,
-        )
-        Surface(
-            color = Color.Black.copy(alpha = if (state.playing) 0.4f else 0.6f),
-            contentColor = Color.White,
-            shape = RoundedCornerShape(50),
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(12.dp)
-                .semantics {
-                    role = Role.Button
-                    contentDescription = liveActionLabel
-                }
-                .clickable {
-                    haptics.click()
-                    state.toggleClickPlay()
-                },
-        ) {
-            Row(
-                Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    painterResource(R.drawable.ic_motion),
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(16.dp),
-                )
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    stringResource(R.string.badge_live),
-                    style = MaterialTheme.typography.labelSmall,
-                )
+    }
+}
+
+/**
+ * 预览区右上角的「实况」按钮：点一下播放，再点停止。
+ * 按住预览区本身也会播放（见 [livePhotoLongPress]）。
+ */
+@Composable
+fun LivePhotoChip(state: LivePhotoState, modifier: Modifier = Modifier) {
+    val haptics = rememberHaptics()
+    val active = state.playing || state.preparing
+    val label = stringResource(if (active) R.string.detail_live_stop else R.string.detail_live_play)
+    Surface(
+        color = Color.Black.copy(alpha = if (active) 0.4f else 0.6f),
+        contentColor = Color.White,
+        shape = RoundedCornerShape(50),
+        modifier = modifier
+            .semantics {
+                role = Role.Button
+                contentDescription = label
             }
+            .clickable {
+                haptics.click()
+                state.toggleClickPlay()
+            },
+    ) {
+        Row(
+            Modifier
+                .heightIn(min = 48.dp)
+                .padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_motion),
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                stringResource(if (active) R.string.detail_live_stop else R.string.badge_live),
+                style = MaterialTheme.typography.labelLarge,
+            )
         }
     }
 }

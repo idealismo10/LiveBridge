@@ -1,6 +1,7 @@
 # 构建产物
 build/
 .gradle/
+.kotlin/
 app/build/
 core/build/
 *.iml
